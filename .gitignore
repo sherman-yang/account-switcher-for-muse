@@ -4,3 +4,5 @@ node_modules/
 .env*
 # Working folder of tests/e2e.mjs
 tests/.tmp/
+# Output of store/package.sh
+dist/

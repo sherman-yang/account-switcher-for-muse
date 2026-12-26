@@ -4,6 +4,8 @@
 // Every operation runs through one queue, so a cookie event or a second click
 // can never interleave with a switch.
 
+import { createVault, VaultError } from './vault.js';
+
 export const MUSE_EXTENSION_ID = 'jnakhhjmpmoohbjgfccbccfoifnmbdjd';
 
 const HOST = 'muse.ai';
@@ -23,7 +25,12 @@ const SUGGESTIONS_KEY = 'hatch_aymh_cards';
 // The signed-in page names its account in embedded data: \"viewerId\":\"123\"
 const VIEWER_ID = /viewerId\\*"\s*:\s*\\*"(\d+)/g;
 
+// The version of the notice in the popup that the user has agreed to. Raise it when
+// the extension starts to handle other data, so that the popup asks again.
+const CONSENT = 1;
+
 const EMPTY_STATE = {
+  consent: null,
   accounts: [], // [{ id, name, viewerId, cookies, pageStorage, savedAt }]
   activeId: null, // the saved account that Chrome is signed in to, if known
   expected: null, // { id, until }: the account just switched to, if its saved login had ended
@@ -104,6 +111,7 @@ export function createSwitcher(
   api,
   {
     museId = MUSE_EXTENSION_ID,
+    vault = createVault(api.storage.local),
     settleMs = 250,
     signOutMs = 1000,
     fetchPage = (url, options) => fetch(url, options),
@@ -117,8 +125,9 @@ export function createSwitcher(
   };
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, settleMs));
-  const load = () => api.storage.local.get(EMPTY_STATE);
-  const patch = (changes) => api.storage.local.set(changes);
+  const load = () => vault.get(EMPTY_STATE);
+  const patch = (changes) => vault.set(changes);
+  const agreed = (state) => state.consent === CONSENT;
   const activeOf = (state) => state.accounts.find((account) => account.id === state.activeId);
   const expectedOf = ({ accounts, expected }) =>
     expected && Date.now() < expected.until
@@ -433,8 +442,14 @@ export function createSwitcher(
   }
 
   const actions = {
+    async agree() {
+      await patch({ consent: CONSENT });
+      return {};
+    },
+
     async state() {
       const state = await load();
+      if (!agreed(state)) return { needsConsent: true, lastError: state.lastError };
       const current = await recognize(state);
       const muse = await getMuse();
       return {
@@ -505,6 +520,14 @@ export function createSwitcher(
       return {};
     },
 
+    async reorder({ ids }) {
+      const { accounts } = await load();
+      // An account that the popup doesn't know about yet goes to the end.
+      const place = ({ id }) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+      await patch({ accounts: accounts.sort((a, b) => place(a) - place(b)) });
+      return {};
+    },
+
     async remove({ id }) {
       const state = await load();
       await patch({
@@ -517,7 +540,8 @@ export function createSwitcher(
   };
 
   async function report(lastError) {
-    await patch({ lastError });
+    // Without the key nothing can be saved, but the error still has to be shown.
+    await patch({ lastError }).catch((error) => console.error('[account-switcher]', error));
     await api.action.setBadgeText({ text: lastError ? '!' : '' });
     if (lastError) await api.action.setBadgeBackgroundColor({ color: '#c0392b' });
   }
@@ -528,12 +552,16 @@ export function createSwitcher(
         try {
           const action = Object.hasOwn(actions, message?.type) ? actions[message.type] : null;
           if (!action) throw new SwitchError('Unknown action.');
+          if (!['state', 'agree'].includes(message.type) && !agreed(await load())) {
+            throw new SwitchError('Open the popup and agree to the notice first.');
+          }
           if (message.type === 'state') return { ok: true, ...(await action(message)) };
           await report(null);
           return { ok: true, ...(await action(message)) };
         } catch (error) {
-          if (!(error instanceof SwitchError)) console.error('[account-switcher]', error);
-          const text = error instanceof SwitchError ? error.message : `Something went wrong: ${error.message}`;
+          const expected = error instanceof SwitchError || error instanceof VaultError;
+          if (!expected) console.error('[account-switcher]', error);
+          const text = expected ? error.message : `Something went wrong: ${error.message}`;
           await report(text);
           return { ok: false, error: text };
         }
@@ -542,7 +570,14 @@ export function createSwitcher(
 
     recover() {
       return exclusive(async () => {
-        const { pending } = await load();
+        let pending;
+        try {
+          await vault.sealAll();
+          ({ pending } = await load());
+        } catch (error) {
+          await report(error.message);
+          return;
+        }
         if (!pending) return;
         try {
           if (pending.done) await finish(pending);
@@ -565,6 +600,7 @@ export function createSwitcher(
         // the same response, so only a login that stays gone is a sign-out.
         if (removed) await new Promise((resolve) => setTimeout(resolve, signOutMs));
         const state = await load();
+        if (!agreed(state)) return;
         const active = activeOf(state);
         if (!active && !expectedOf(state)) return;
         const current = await readCookies();
@@ -578,6 +614,7 @@ export function createSwitcher(
     async onPageLoaded(tab) {
       if (!tab.url || !tab.url.startsWith(`${ORIGIN}/`)) return;
       await exclusive(async () => {
+        if (!agreed(await load())) return;
         const swapped = await syncPageStorage([tab]);
         const { activeId } = await load();
         if (swapped && activeId) await api.tabs.reload(tab.id);

@@ -1,0 +1,27 @@
+Cambia entre varias cuentas de Muse con un clic, en la web Y en la extensión de Muse al mismo tiempo, sin cerrar sesión.
+
+POR QUÉ ES DIFERENTE
+Las herramientas que cambian una sola pestaña no llegan a la extensión: la pestaña muestra una cuenta y el panel lateral sigue con otra. Esta lleva ambas a la misma cuenta.
+
+QUÉ OFRECE
+- Web y extensión siempre coordinadas después de cada cambio
+- Perfiles personales, de trabajo y de clientes en una lista
+- Funciona solo con la web si no usas el panel lateral
+- Si algo falla, vuelve tu sesión anterior
+- Los ajustes de página se guardan por separado para cada perfil
+- Ordena la lista arrastrando, en modo claro u oscuro
+
+CÓMO EMPEZAR
+1. Inicia sesión en muse.ai, abre la ventana de la herramienta y guarda la cuenta con un nombre.
+2. Elige "Add another account" y haz lo mismo con la siguiente.
+3. Haz clic en un nombre cuando quieras cambiar.
+
+Al cambiar, se detiene la tarea del navegador que siga activa en el panel lateral.
+
+PRIVACIDAD
+Los datos guardados se quedan en tu ordenador, cifrados con AES-256. Sin servidor, sin rastreo y sin anuncios. La clave está en el mismo perfil de Chrome, así que no la uses en un ordenador compartido.
+
+GRATIS Y DE CÓDIGO ABIERTO, INTERFAZ EN INGLÉS
+Código, ayuda e ideas: https://github.com/sherman-yang/account-switcher-for-muse
+
+No oficial: sin afiliación, aprobación ni patrocinio de Meta. Muse es una marca de Meta.

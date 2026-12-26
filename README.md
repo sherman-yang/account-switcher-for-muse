@@ -4,7 +4,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A Chrome extension that switches between your [muse.ai](https://muse.ai) accounts in one click. The website and the Muse extension (Muse from Meta) change to the same account together.
+A Chrome extension that switches between your [muse.ai](https://muse.ai) accounts in one click, **on the website and in the Muse extension (Muse from Meta) at the same time**.
 
 > Unofficial. This project is not affiliated with, endorsed by or sponsored by Meta.
 
@@ -12,12 +12,23 @@ A Chrome extension that switches between your [muse.ai](https://muse.ai) account
 
 ## Features
 
-- **One click:** switches all normal muse.ai tabs and the Muse extension together.
+- **Website and Muse extension together:** one click moves all normal muse.ai tabs and the Muse extension to the same account.
 - **Works without the Muse extension:** it then switches only the website.
 - **Recognizes accounts by ID:** a login that muse.ai renews stays linked to its account.
 - **Safe switching:** if a switch fails or is cut off, your previous account is put back.
 - **Separate page data:** each account keeps its own muse.ai page data.
-- **Local only:** saved logins stay on your computer. There is no server and no tracking.
+- **Your order:** drag the accounts into the order you like.
+- **Local and encrypted:** saved logins stay on your computer, encrypted with AES-256. There is no server and no tracking.
+
+## Why not switch single tabs?
+
+Some tools give a single tab its own login. The Muse extension doesn't use the login of a tab, but the one of the whole browser, so it stays on its old account.
+
+| | Tools that switch a single tab | Account Switcher for Muse |
+| --- | --- | --- |
+| muse.ai website | One tab at a time | All normal tabs together |
+| Muse extension | Stays on the old account | Switches too |
+| Two accounts side by side in different tabs | Yes | No |
 
 ## Requirements
 
@@ -42,13 +53,18 @@ To update, get the latest code and click the refresh button of the extension in 
 
 ### Add your accounts
 
-1. Sign in to muse.ai in a normal tab. If you use SessionShift, click "Reset to default" in that tab first.
-2. Click the extension icon, enter a name and click **Save account**.
-3. Click **Add another account**, sign in to the next account on the page that opens, and save it too.
+1. Click the extension icon, read which data is saved and click **Agree and continue**.
+2. Sign in to muse.ai in a normal tab. If you use SessionShift, click "Reset to default" in that tab first.
+3. Click the extension icon, enter a name and click **Save account**.
+4. Click **Add another account**, sign in to the next account on the page that opens, and save it too.
 
 ### Switch
 
 Click the extension icon, then an account. The muse.ai tabs open the main chat of that account. If you use the Muse extension, press Alt+Shift+C to reopen its side panel.
+
+### Sort
+
+Drag an account up or down with the mouse. With the keyboard, select an account that is not active and press Alt+↑ or Alt+↓. The order is saved.
 
 ### Good to know
 
@@ -77,9 +93,13 @@ If replacing the cookies fails, the previous account is restored, the tabs stay 
 
 ## Privacy and security
 
+See also the [privacy policy](PRIVACY.md).
+
+- **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data.
 - **What is saved:** the names you enter, account IDs, muse.ai cookies and muse.ai page data.
 - **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
-- **Not encrypted:** a person or program that can read your Chrome profile folder can use the saved logins. Don't use this extension on a shared computer.
+- **Encryption:** everything is encrypted with AES-256-GCM. The key is made on your computer, and code can't export it. It is kept in the IndexedDB of the extension, in the same Chrome profile, so a person or program that can copy your whole profile may still be able to use the saved logins. Don't use this extension on a shared computer.
+- **If the key is missing or damaged:** the popup says so and nothing is changed. The saved accounts can't be recovered then. Remove the extension, add it again and save your accounts again.
 - **Who can read it in Chrome:** only the background worker and the popup of this extension, not scripts inside web pages.
 - **Network:** the extension sends requests only to muse.ai, to read the home page and find out which account is signed in.
 
@@ -99,7 +119,8 @@ If replacing the cookies fails, the previous account is restored, the tabs stay 
 - When a saved login has ended on the server, sign in again. The saved login is then updated.
 - Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
 - A muse.ai tab that Chrome has unloaded keeps its address. If that is a space of another account, it shows "Space isn’t available yet" when you open it.
-- IndexedDB is not switched.
+- The IndexedDB data of muse.ai is not switched.
+- Accounts that a version before 1.4.0 has saved are encrypted at the first start. Chrome may keep the old, readable copies in its files until it cleans them up. Versions before 1.4.0 can't read the encrypted accounts.
 
 ## Development
 
@@ -107,16 +128,17 @@ The extension is plain JavaScript without a build step.
 
 | Path | Content |
 | --- | --- |
-| `extension/` | The extension: background worker, switching logic and popup |
+| `extension/` | The extension: background worker, switching logic, encryption and popup |
 | `tests/` | Logic tests and end-to-end checks |
 | `assets/` | Source of the icon and the screenshot |
+| `store/` | Chrome Web Store listing, its images and the scripts that create the images and the ZIP file |
 
 The tests need Node.js 22 or later. The end-to-end checks also need `openssl` and Chrome for Testing. They use the browser that Playwright has downloaded (`npx playwright install chromium`), or the one in `CHROME=/path/to/browser`. They run with a temporary profile and a local stand-in for muse.ai, so your own accounts are not used.
 
-Logic and failure cases:
+Logic, encryption, failure cases and the rules of the Chrome Web Store:
 
 ```bash
-node --test tests/switcher.test.mjs
+node --test tests/*.test.mjs
 ```
 
 End-to-end checks:
@@ -131,6 +153,18 @@ End-to-end checks without the Muse extension:
 node tests/e2e.mjs --without-muse
 ```
 
+Images of the store listing and this page, needed after every visible change. They need the headless browser of Playwright (`npx playwright install chromium`):
+
+```bash
+node store/render-images.mjs
+```
+
+ZIP file for the Chrome Web Store, saved in `dist/`:
+
+```bash
+store/package.sh
+```
+
 ## Contributing
 
 Issues and pull requests are welcome. Please run the tests before you open a pull request, and never include cookies or other login data in an issue.
@@ -139,4 +173,4 @@ Issues and pull requests are welcome. Please run the tests before you open a pul
 
 Released under the [MIT License](LICENSE).
 
-Muse, Meta, Facebook and Instagram are trademarks of Meta. They are used here only to describe what the extension works with.
+Muse, Meta, Facebook and Instagram are trademarks of Meta. They are used here only to describe what the extension works with. Other names belong to their owners.

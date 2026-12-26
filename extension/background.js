@@ -1,6 +1,7 @@
 import { createSwitcher } from './switcher.js';
 
 const switcher = createSwitcher(chrome);
+const logError = (error) => console.error('[account-switcher]', error);
 const POPUP_URL = chrome.runtime.getURL('popup.html');
 
 // Saved logins are for this worker and the popup, never for code inside a web page.
@@ -10,11 +11,11 @@ chrome.storage.local
 
 // Listeners must be registered synchronously so that Chrome can wake this worker for them.
 chrome.cookies.onChanged.addListener((change) => {
-  switcher.onCookieChanged(change);
+  switcher.onCookieChanged(change).catch(logError);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
-  if (info.status === 'complete') switcher.onPageLoaded(tab);
+  if (info.status === 'complete') switcher.onPageLoaded(tab).catch(logError);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -23,5 +24,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-// Finishes or undoes a switch that was cut off, for example by quitting Chrome.
-switcher.recover();
+// Encrypts what an older version has saved, then finishes or undoes a switch that
+// was cut off, for example by quitting Chrome.
+switcher.recover().catch(logError);

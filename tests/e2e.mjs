@@ -254,9 +254,10 @@ async function main() {
 
   let failed = 0;
   const check = async (name, body) => {
+    const started = Date.now();
     try {
       await body();
-      console.log(`ok    ${name}`);
+      console.log(`ok    ${name}${process.env.TIMES ? ` (${((Date.now() - started) / 1000).toFixed(1)} s)` : ""}`);
     } catch (error) {
       failed += 1;
       console.log(`FAIL  ${name}\n      ${error.message.split('\n').slice(0, 6).join('\n      ')}`);
@@ -303,11 +304,40 @@ async function main() {
       assert.notEqual(index, -1, `${name} is not offered`);
       await click(`li:nth-child(${index + 1}) .account`);
     };
-    const stored = (key) => popup.eval(`chrome.storage.local.get('${key}').then((state) => state.${key})`);
+    // Reads and writes the encrypted data the way the extension does.
+    const openVault = `import('./vault.js').then(({ createVault }) => createVault(chrome.storage.local))`;
+    const stored = (key) => popup.eval(`${openVault}.then((vault) => vault.get({ ${key}: null })).then((state) => state.${key})`);
+    const editAccounts = (edit) => popup.eval(`${openVault}.then(async (vault) => {
+      const { accounts } = await vault.get({ accounts: [] });
+      ${edit}
+      await vault.set({ accounts });
+    })`);
+    const allSealed = `chrome.storage.local.get(null).then((state) => Object.values(state).length > 3 && Object.values(state).every((value) => value?.sealed === 1))`;
     const jar = async () =>
       (await popup.eval(`chrome.cookies.getAll({ domain: 'muse.ai', partitionKey: {} })`))
         .map(({ expirationDate, ...rest }) => ({ ...rest, expires: Boolean(expirationDate) }))
         .sort((a, b) => a.name.localeCompare(b.name));
+
+    const shown = (id) => popup.eval(`document.getElementById('${id}').checkVisibility()`);
+
+    await check('asks a new user to agree before it reads or saves anything', async () => {
+      await idle();
+      assert.equal(await shown('consent'), true);
+      for (const id of ['save', 'add']) assert.equal(await shown(id), false, id);
+      assert.deepEqual(await popup.eval('chrome.storage.local.get(null)'), {});
+      await click('#agree');
+      assert.equal(await shown('consent'), false);
+      await refresh();
+      assert.equal(await shown('consent'), false);
+    });
+
+    await check('leads a new user to the sign-in page', async () => {
+      assert.equal(await text('status'), 'Not signed in to muse.ai');
+      assert.equal(await text('add-label'), 'Sign in to muse.ai');
+      const before = visits.signIn;
+      await click('#add');
+      await until(() => visits.signIn > before);
+    });
 
     let jarA;
     await check('saves account A', async () => {
@@ -337,6 +367,47 @@ async function main() {
       assert.equal(await museUser(), 'B');
     });
 
+    // The files that Chrome keeps the extension's data in.
+    const onDisk = () => {
+      const folder = path.join(profile, 'Default', 'Local Extension Settings', extensionId(switcherDir));
+      return Buffer.concat(fs.readdirSync(folder).map((file) => fs.readFileSync(path.join(folder, file)))).toString('latin1');
+    };
+
+    await check('saved logins are encrypted, also in the files of the profile', async () => {
+      assert.equal(await popup.eval(allSealed), true);
+      const files = onDisk();
+      assert.match(files, /accounts/);
+      for (const [token] of sessions) assert.ok(!files.includes(token), 'a login is readable on the disk');
+      assert.equal((await stored('accounts')).length, 2);
+      assert.equal(await popup.eval(`new Promise((resolve) => {
+        const opening = indexedDB.open('vault');
+        opening.onsuccess = () => {
+          const reading = opening.result.transaction('keys').objectStore('keys').get('main');
+          reading.onsuccess = () => { opening.result.close(); resolve(reading.result.extractable); };
+        };
+      })`), false);
+    });
+
+    await check('encrypts the accounts of an older version on the first start', async () => {
+      const before = await stored('accounts');
+      await popup.eval(`(async () => {
+        const { consent, ...plain } = await (await ${openVault}).get(null);
+        await chrome.storage.local.remove('consent');
+        await chrome.storage.local.set(plain);
+        await new Promise((resolve, reject) => Object.assign(indexedDB.deleteDatabase('vault'), { onsuccess: resolve, onerror: reject, onblocked: reject }));
+      })()`);
+      assert.equal(await popup.eval(allSealed), false);
+      await popup.call('ServiceWorker.enable');
+      await popup.call('ServiceWorker.stopAllWorkers');
+      await refresh();
+      assert.equal(await popup.eval(allSealed), true);
+      // That version had no notice either.
+      assert.equal(await shown('consent'), true);
+      await click('#agree');
+      assert.equal(await text('status'), 'Signed in as B');
+      assert.deepEqual(await stored('accounts'), before);
+    });
+
     if (withMuse) await check('problem reproduced: a login change alone leaves Muse on the old account', async () => {
       const token = [...sessions].find(([, user]) => user === 'A')[0];
       const swap = (value) => popup.eval(`chrome.cookies.set({ url: 'https://muse.ai/', name: 'hatch_sess', value: '${value}', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 86400 }).then(() => 1)`);
@@ -353,6 +424,52 @@ async function main() {
       assert.equal(await text('status'), withMuse ? 'Switched to A. Press Alt+Shift+C to reopen Muse.' : 'Switched to A.');
       assert.equal(await webUser(), 'A');
       assert.equal(await museUser(), 'A');
+    });
+
+    const mouse = (type, { x, y }) =>
+      popup.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const middleOf = (name) => popup.eval(`(() => {
+      const { x, y, width, height } = [...document.querySelectorAll('.account')].find((button) => button.textContent === '${name}').getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`);
+    const drag = async (name, target) => {
+      const from = await middleOf(name);
+      const to = await middleOf(target);
+      const past = { x: to.x, y: to.y + Math.sign(to.y - from.y) * 8 };
+      await mouse('mousePressed', from);
+      for (const part of [0.3, 0.7, 1]) await mouse('mouseMoved', { x: from.x, y: from.y + (past.y - from.y) * part });
+      await mouse('mouseReleased', past);
+      await sleep(300);
+      await idle();
+    };
+    const order = () => popup.eval(`[...document.querySelectorAll('.account')].map((button) => button.textContent).join()`);
+
+    await check('accounts can be dragged into another order, which is kept', async () => {
+      // Chrome delivers mouse events to a tab in the background very slowly.
+      await popup.call('Page.bringToFront');
+      await refresh();
+      assert.equal(await order(), 'A,B');
+      await drag('B', 'A');
+      assert.equal(await order(), 'B,A');
+      await refresh();
+      assert.equal(await order(), 'B,A');
+      assert.equal(await webUser(), 'A', 'a drag must not switch');
+      // The active account can be dragged as well.
+      await drag('A', 'B');
+      await refresh();
+      assert.equal(await order(), 'A,B');
+      assert.equal(await webUser(), 'A');
+    });
+
+    await check('a plain mouse click still switches', async () => {
+      const point = await middleOf('B');
+      await mouse('mousePressed', point);
+      await mouse('mouseReleased', point);
+      await until(async () => (await webUser()) === 'B');
+      await web.call('Page.bringToFront');
+      await sleep(500);
+      await choose('A');
+      assert.equal(await webUser(), 'A');
     });
 
     await check('restores every cookie exactly as it was', async () => {
@@ -389,10 +506,7 @@ async function main() {
     });
 
     // Accounts saved by a version that did not know account IDs yet.
-    const forgetIds = () => popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
-      for (const account of accounts) delete account.viewerId;
-      return chrome.storage.local.set({ accounts });
-    })`);
+    const forgetIds = () => editAccounts('for (const account of accounts) delete account.viewerId;');
 
     await check('switches back and forth while every page load replaces the login', async () => {
       await forgetIds();
@@ -504,10 +618,7 @@ async function main() {
     await check('a failed switch puts the old account back', async () => {
       await show('/library/artifacts/space-of-A');
       const before = await jar();
-      await popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
-        accounts.find((account) => account.name === 'B').cookies.push({ name: 'broken', value: 'x', domain: 'other.example', hostOnly: true, path: '/', secure: true, httpOnly: false, sameSite: 'lax' });
-        return chrome.storage.local.set({ accounts });
-      })`);
+      await editAccounts(`accounts.find((account) => account.name === 'B').cookies.push({ name: 'broken', value: 'x', domain: 'other.example', hostOnly: true, path: '/', secure: true, httpOnly: false, sameSite: 'lax' });`);
       await choose('B');
       assert.match(await text('error'), /Couldn’t switch. Your previous account was restored/);
       assert.equal(await route(), '/library/artifacts/space-of-A');
@@ -515,10 +626,7 @@ async function main() {
       assert.deepEqual(await jar(), before);
       assert.equal(await webUser(), 'A');
       assert.equal(await museUser(), 'A');
-      await popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
-        accounts.find((account) => account.name === 'B').cookies.pop();
-        return chrome.storage.local.set({ accounts });
-      })`);
+      await editAccounts(`accounts.find((account) => account.name === 'B').cookies.pop();`);
     });
 
     await check('a switch cut off half way is undone on the next start', async () => {
@@ -531,7 +639,7 @@ async function main() {
           await chrome.cookies.remove({ url: 'https://muse.ai/', name, ...(partitionKey && { partitionKey }) });
         }
         await new Promise((resolve) => setTimeout(resolve, 500));
-        await chrome.storage.local.set({ activeId: '${activeId}', pending: { before, restartMuse: ${withMuse}, done: false } });
+        await (await ${openVault}).set({ activeId: '${activeId}', pending: { before, restartMuse: ${withMuse}, done: false } });
       })()`);
       assert.deepEqual(await jar(), []);
       await popup.call('ServiceWorker.enable');
@@ -593,9 +701,10 @@ async function main() {
       const page = await again.open('https://muse.ai/');
       const panel = await again.open(popupUrl);
       const read = (expression) => panel.eval(expression);
-      const names = `chrome.storage.local.get('accounts').then(({ accounts }) => accounts)`;
+      const names = `${openVault}.then((vault) => vault.get({ accounts: [] })).then(({ accounts }) => accounts)`;
       const after = await read(names);
       assert.equal(await read('chrome.runtime.getManifest().version'), '99.0');
+      assert.equal(await read(allSealed), true);
       assert.deepEqual(after.map(({ name, viewerId }) => [name, viewerId]), before.map(({ name, viewerId }) => [name, viewerId]));
       for (const name of ['C', 'B']) {
         const { id } = after.find((account) => account.name === name);

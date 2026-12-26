@@ -7,13 +7,28 @@
   </head>
   <body>
     <header>
-      <img src="icons/128.png" alt="" width="36" height="36" />
+      <img src="icons/96.png" alt="" width="36" height="36" />
       <div>
         <h1>Account Switcher</h1>
         <p id="status" role="status">Loading…</p>
       </div>
     </header>
     <p id="error" role="alert" hidden></p>
+    <section id="consent" aria-labelledby="consent-title" hidden>
+      <h2 id="consent-title">Before you start</h2>
+      <p>To switch accounts, this extension saves the following on this computer, encrypted:</p>
+      <ul>
+        <li>your muse.ai cookies, including your logins</li>
+        <li>your muse.ai account IDs and the names you enter</li>
+        <li>muse.ai page data, such as settings and drafts</li>
+      </ul>
+      <p>It is used only to switch accounts and is sent only to muse.ai. The developer never receives it.</p>
+      <button id="agree" type="button">Agree and continue</button>
+      <p class="small">
+        Nothing is saved until you agree. If you don’t, just close this window.
+        <a href="https://github.com/sherman-yang/account-switcher-for-muse/blob/main/PRIVACY.md" target="_blank">Privacy policy</a>
+      </p>
+    </section>
     <ul id="accounts" aria-label="Saved accounts"></ul>
     <form id="save" hidden>
       <div id="known" hidden>
@@ -25,7 +40,7 @@
       <button id="save-button" type="submit">Save account</button>
     </form>
     <button id="add" type="button" hidden>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add another account
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg><span id="add-label">Add another account</span>
     </button>
     <p id="note"></p>
     <template id="trash">

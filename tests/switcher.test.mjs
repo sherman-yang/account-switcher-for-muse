@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSwitcher, MUSE_EXTENSION_ID } from '../extension/switcher.js';
 
+// Encryption has its own tests in vault.test.mjs. Here the saved data stays readable.
+const plainVault = (chrome) => ({ ...chrome.storage.local, sealAll: async () => {} });
+
 const cookie = (name, value, extra = {}) => ({
   name,
   value,
@@ -25,7 +28,7 @@ const login = (user) => [
 function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } } = {}) {
   const chrome = {
     jar: structuredClone(cookies),
-    store: {},
+    store: { consent: 1 },
     museLog: [],
     reloads: 0,
     badge: '',
@@ -95,7 +98,7 @@ const idOf = (chrome, name) => chrome.store.accounts.find((account) => account.n
 // Two saved accounts, signed in to B.
 async function twoAccounts(options) {
   const chrome = fakeChrome({ cookies: login('A'), ...options });
-  const switcher = createSwitcher(chrome, { settleMs: 0, signOutMs: 0, fetchPage: website(chrome) });
+  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage: website(chrome) });
   assert.equal((await switcher.handle({ type: 'save', name: 'A' })).ok, true);
   assert.equal((await switcher.handle({ type: 'addAnother' })).ok, true);
   assert.deepEqual(chrome.jar, []);
@@ -201,7 +204,7 @@ test('undoes a switch that was cut off half way', async () => {
   const { chrome } = await twoAccounts();
   chrome.store.pending = { before: login('B'), restartMuse: true, done: false };
   chrome.jar = [];
-  await createSwitcher(chrome, { settleMs: 0, signOutMs: 0, fetchPage: website(chrome) }).recover();
+  await createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage: website(chrome) }).recover();
   assert.equal(valueOf(chrome, 'hatch_sess'), 'session-B');
   assert.deepEqual(chrome.museLog, [true]);
   assert.equal(chrome.store.pending, null);
@@ -374,4 +377,49 @@ test('recognizes the account again once the website can be reached', async () =>
   assert.equal((await switcher.handle({ type: 'state' })).activeId, null);
   chrome.offline = false;
   assert.equal((await switcher.handle({ type: 'state' })).activeId, idOf(chrome, 'B'));
+});
+
+test('reads and saves nothing before the user has agreed', async () => {
+  const chrome = fakeChrome({ cookies: login('A') });
+  chrome.store = {};
+  let reads = 0;
+  const { getAll } = chrome.cookies;
+  chrome.cookies.getAll = (details) => ((reads += 1), getAll(details));
+  chrome.tabs.query = async () => assert.fail('no tab may be touched');
+  const fetchPage = async () => assert.fail('no page may be requested');
+  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage });
+  await switcher.recover();
+  assert.deepEqual(await switcher.handle({ type: 'state' }), { ok: true, needsConsent: true, lastError: null });
+  await switcher.onCookieChanged({ cookie: chrome.jar[0], removed: false, cause: 'explicit' });
+  await switcher.onPageLoaded({ id: 1, url: 'https://muse.ai/' });
+  assert.deepEqual(chrome.store, {});
+  for (const message of [{ type: 'save', name: 'A' }, { type: 'switch', id: '1' }, { type: 'addAnother' }, { type: 'remove', id: '1' }]) {
+    const reply = await switcher.handle(message);
+    assert.equal(reply.ok, false);
+    assert.match(reply.error, /agree to the notice first/);
+  }
+  assert.equal(chrome.store.accounts, undefined);
+  assert.equal(reads, 0);
+});
+
+test('works after the user has agreed, and asks only once', async () => {
+  const chrome = fakeChrome({ cookies: login('A') });
+  chrome.store = {};
+  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage: website(chrome) });
+  assert.deepEqual(await switcher.handle({ type: 'agree' }), { ok: true });
+  assert.equal((await switcher.handle({ type: 'state' })).needsConsent, undefined);
+  assert.equal((await switcher.handle({ type: 'save', name: 'A' })).ok, true);
+  const later = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage: website(chrome) });
+  assert.equal((await later.handle({ type: 'state' })).accounts.length, 1);
+});
+
+test('keeps every account when the order changes', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  const names = () => chrome.store.accounts.map((account) => account.name).join();
+  const [a, b] = [idOf(chrome, 'A'), idOf(chrome, 'B')];
+  assert.deepEqual(await switcher.handle({ type: 'reorder', ids: [b, a] }), { ok: true });
+  assert.equal(names(), 'B,A');
+  await switcher.handle({ type: 'reorder', ids: ['unknown', a] });
+  assert.equal(names(), 'A,B');
+  assert.equal(chrome.store.activeId, b);
 });

@@ -1,0 +1,27 @@
+Changez de compte Muse en un clic, sur le site ET dans l’extension Muse en même temps, sans vous déconnecter.
+
+CE QUI CHANGE TOUT
+Les outils qui modifient un seul onglet n’atteignent pas l’extension : l’onglet affiche un compte, le panneau latéral en utilise encore un autre. Celui-ci place les deux sur le même compte.
+
+CE QUE VOUS OBTENEZ
+- Le site et l’extension restent d’accord après chaque changement
+- Vos profils personnels, professionnels et clients dans une liste
+- Fonctionne avec le site seul, sans le panneau latéral
+- En cas de problème, votre connexion précédente revient
+- Les réglages de page restent séparés pour chaque profil
+- Liste à trier par glisser-déposer, en mode clair ou sombre
+
+POUR COMMENCER
+1. Connectez-vous à muse.ai, ouvrez la fenêtre de l’outil et enregistrez le compte sous un nom.
+2. Choisissez « Add another account » et faites de même avec le suivant.
+3. Cliquez sur un nom dès que vous voulez changer.
+
+Un changement arrête la tâche du navigateur encore en cours dans le panneau latéral.
+
+CONFIDENTIALITÉ
+Les connexions enregistrées restent sur votre ordinateur, chiffrées avec AES-256. Pas de serveur, pas de suivi, pas de publicité. La clé se trouve dans le même profil Chrome : évitez donc les ordinateurs partagés.
+
+GRATUIT ET OPEN SOURCE, INTERFACE EN ANGLAIS
+Code source, aide et idées : https://github.com/sherman-yang/account-switcher-for-muse
+
+Non officiel : sans lien avec Meta, ni approuvé ni parrainé par Meta. Muse est une marque de Meta.

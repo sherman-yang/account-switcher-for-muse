@@ -4,7 +4,7 @@
 
 [English](README.md) | **简体中文**
 
-一个 Chrome 插件，点一下就能在你的多个 [muse.ai](https://muse.ai) 账号之间切换。网页和 Muse 插件（Muse from Meta）会一起换到同一个账号。
+一个 Chrome 插件，点一下就能切换你的 [muse.ai](https://muse.ai) 账号，**网页和 Muse 插件（Muse from Meta）同时切换**。
 
 > 非官方项目，与 Meta 没有关联，也未获得 Meta 的认可或赞助。
 
@@ -12,12 +12,23 @@
 
 ## 功能
 
-- **一键切换：** 所有普通 muse.ai 标签页和 Muse 插件一起切换。
+- **网页和 Muse 插件同时切换：** 点一下，所有普通 muse.ai 标签页和 Muse 插件就会换到同一个账号。
 - **没装 Muse 插件也能用：** 这时只切换网页。
 - **按 ID 识别账号：** muse.ai 更新登录后，仍能对应到原来的账号。
 - **安全切换：** 切换失败或中断时，会恢复到原来的账号。
 - **页面数据分开：** 每个账号保留自己的 muse.ai 页面数据。
-- **只在本机：** 保存的登录只留在你的电脑上。没有服务器，也没有跟踪。
+- **自定顺序：** 可以把账号拖动成你喜欢的顺序。
+- **只在本机并加密：** 保存的登录只留在你的电脑上，并用 AES-256 加密。没有服务器，也没有跟踪。
+
+## 为什么不只切换单个标签页？
+
+有些工具会给单个标签页单独的登录。而 Muse 插件使用的不是标签页的登录，而是整个浏览器的登录，所以会停留在原来的账号。
+
+| | 只切换单个标签页的工具 | Account Switcher for Muse |
+| --- | --- | --- |
+| muse.ai 网页 | 一次一个标签页 | 所有普通标签页一起切换 |
+| Muse 插件 | 停留在原来的账号 | 一起切换 |
+| 在不同标签页同时使用两个账号 | 可以 | 不可以 |
 
 ## 环境要求
 
@@ -42,13 +53,18 @@
 
 ### 添加账号
 
-1. 在普通标签页里登录 muse.ai。如果你使用 SessionShift，先在这个标签页里点 "Reset to default"。
-2. 点插件图标，输入名称，点 **Save account**。
-3. 点 **Add another account**，在打开的页面上登录下一个账号，同样保存。
+1. 点插件图标，查看会保存哪些数据，然后点 **Agree and continue**。
+2. 在普通标签页里登录 muse.ai。如果你使用 SessionShift，先在这个标签页里点 "Reset to default"。
+3. 点插件图标，输入名称，点 **Save account**。
+4. 点 **Add another account**，在打开的页面上登录下一个账号，同样保存。
 
 ### 切换
 
 点插件图标，再点账号。muse.ai 标签页会打开该账号的主对话。如果你使用 Muse 插件，按 Alt+Shift+C 重新打开它的侧边栏。
+
+### 排序
+
+用鼠标上下拖动账号。使用键盘时，选中一个非当前账号，按 Alt+↑ 或 Alt+↓。顺序会自动保存。
 
 ### 注意事项
 
@@ -77,9 +93,13 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 
 ## 隐私与安全
 
+另见[隐私政策](PRIVACY.zh-CN.md)。
+
+- **你的同意：** 在弹窗里同意之前，不会读取或保存任何内容。如果插件以后要处理其他数据，弹窗会再次询问。
 - **保存什么：** 你输入的名称、账号 ID、muse.ai cookie 和 muse.ai 页面数据。
 - **存在哪里：** 你电脑上的 `chrome.storage.local`。重启和更新插件后仍会保留，移除插件时会删除。
-- **没有加密：** 能读取你的 Chrome 配置文件夹的人或程序，就能使用保存的登录。不要在共用的电脑上使用本插件。
+- **加密：** 所有内容都用 AES-256-GCM 加密。密钥在你的电脑上生成，代码无法导出。它存放在插件的 IndexedDB 里，位于同一个 Chrome 配置文件中，所以能复制你整个配置文件的人或程序，仍可能使用保存的登录。不要在共用的电脑上使用本插件。
+- **如果密钥丢失或损坏：** 弹窗会提示，并且不做任何改动。这时无法恢复已保存的账号，需要移除插件，重新添加，再重新保存账号。
 - **Chrome 里谁能读取：** 只有本插件的后台和弹窗，网页里的脚本不能读取。
 - **网络：** 本插件只向 muse.ai 发送请求，用来读取首页，确认当前登录的是哪个账号。
 
@@ -99,7 +119,8 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 - 保存的登录在服务器端失效后，需要重新登录。之后保存的登录会随之更新。
 - 如果 muse.ai 标签页在另一个窗口的最前面，Chrome 无法卸载它，只会重新加载，这可能让登录页过期。登录前请关掉它。
 - 被 Chrome 卸载的 muse.ai 标签页会保留原地址。如果那是其他账号的 space，打开时会显示 "Space isn’t available yet"。
-- IndexedDB 不会随账号切换。
+- muse.ai 的 IndexedDB 数据不会随账号切换。
+- 1.4.0 之前的版本保存的账号会在第一次启动时加密。Chrome 可能会在自己的文件里保留旧的可读副本，直到它自行清理。1.4.0 之前的版本无法读取加密后的账号。
 
 ## 开发
 
@@ -107,16 +128,17 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 
 | 路径 | 内容 |
 | --- | --- |
-| `extension/` | 插件本身：后台、切换逻辑和弹窗 |
+| `extension/` | 插件本身：后台、切换逻辑、加密和弹窗 |
 | `tests/` | 逻辑测试和端到端检查 |
 | `assets/` | 图标源文件和截图 |
+| `store/` | Chrome 应用商店的介绍资料、图片，以及生成图片和 ZIP 文件的脚本 |
 
 测试需要 Node.js 22 或更新版本。端到端检查还需要 `openssl` 和 Chrome for Testing，默认使用 Playwright 下载的浏览器（`npx playwright install chromium`），也可以用 `CHROME=/path/to/browser` 指定。检查使用临时配置和本地模拟的 muse.ai，不会用到你自己的账号。
 
-逻辑和故障情况：
+逻辑、加密、故障情况和 Chrome 应用商店的规定：
 
 ```bash
-node --test tests/switcher.test.mjs
+node --test tests/*.test.mjs
 ```
 
 端到端检查：
@@ -131,6 +153,18 @@ node tests/e2e.mjs
 node tests/e2e.mjs --without-muse
 ```
 
+生成商店页面和本页的图片，每次界面有变化后都需要运行。需要 Playwright 的无界面浏览器（`npx playwright install chromium`）：
+
+```bash
+node store/render-images.mjs
+```
+
+生成 Chrome 应用商店用的 ZIP 文件，保存在 `dist/`：
+
+```bash
+store/package.sh
+```
+
 ## 参与贡献
 
 欢迎提交 issue 和 pull request。提交 pull request 前请先运行测试，也不要在 issue 里附上 cookie 或其他登录数据。
@@ -139,4 +173,4 @@ node tests/e2e.mjs --without-muse
 
 本项目以 [MIT 许可证](LICENSE)发布。
 
-Muse、Meta、Facebook 和 Instagram 是 Meta 的商标，这里仅用于说明本插件配合哪些产品使用。
+Muse、Meta、Facebook 和 Instagram 是 Meta 的商标，这里仅用于说明本插件配合哪些产品使用。其他名称归各自所有者所有。

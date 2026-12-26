@@ -35,15 +35,77 @@ function statusText({ activeId, signedIn, accounts }) {
   return 'Not signed in to muse.ai';
 }
 
+const DRAG_START_PX = 6;
+
+async function saveOrder() {
+  const ids = [...$('accounts').children].map((row) => row.dataset.id);
+  await send('reorder', { ids });
+  await render();
+}
+
+// Lets the mouse drag a row to another place. A press that doesn't move stays a click.
+function startDrag(row, press) {
+  const list = $('accounts');
+  const grabbedAt = press.clientY - row.getBoundingClientRect().top;
+  const middle = (element) => element.offsetTop + element.offsetHeight / 2 - scrollY;
+  const stop = new AbortController();
+  const listen = (type, handler) => list.addEventListener(type, handler, { signal: stop.signal });
+  let dragging = false;
+
+  const move = ({ clientY, pointerId }) => {
+    if (!dragging) {
+      if (Math.abs(clientY - press.clientY) < DRAG_START_PX) return;
+      dragging = true;
+      // Captured by the list, because a row loses the pointer when it is moved.
+      list.setPointerCapture(pointerId);
+      row.classList.add('dragging');
+    }
+    while (row.previousElementSibling && clientY < middle(row.previousElementSibling)) {
+      row.previousElementSibling.before(row);
+    }
+    while (row.nextElementSibling && clientY > middle(row.nextElementSibling)) {
+      row.nextElementSibling.after(row);
+    }
+    row.style.transform = '';
+    row.style.transform = `translateY(${clientY - grabbedAt - row.getBoundingClientRect().top}px)`;
+  };
+  const end = (save) => {
+    stop.abort();
+    if (!dragging) return;
+    row.classList.remove('dragging');
+    row.style.transform = '';
+    if (save) saveOrder();
+    else render();
+  };
+  listen('pointermove', move);
+  listen('pointerup', () => end(true));
+  listen('pointercancel', () => end(false));
+}
+
 function accountRow(account, isCurrent) {
   const row = document.createElement('li');
+  row.dataset.id = account.id;
+  row.addEventListener('pointerdown', (event) => {
+    if (event.button === 0 && event.pointerType === 'mouse' && !event.target.closest('.remove')) startDrag(row, event);
+  });
+  // The same with the keyboard.
+  row.addEventListener('keydown', async (event) => {
+    const up = event.key === 'ArrowUp';
+    const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+    if (!event.altKey || !(up || event.key === 'ArrowDown') || !neighbor) return;
+    event.preventDefault();
+    if (up) neighbor.before(row);
+    else neighbor.after(row);
+    await saveOrder();
+    document.querySelector(`[data-id="${account.id}"] .account`).focus();
+  });
   if (isCurrent) row.className = 'current';
 
   const choose = document.createElement('button');
   choose.type = 'button';
   choose.className = 'account';
   choose.textContent = account.name;
-  choose.title = account.name;
+  choose.title = `${account.name} (drag to reorder)`;
   choose.dataset.initial = initialOf(account.name);
   const [background, text] = avatarColors(account.name);
   choose.style.setProperty('--avatar', background);
@@ -104,9 +166,14 @@ async function render(message) {
     $('error').hidden = false;
     return;
   }
-  $('status').textContent = message?.(state) ?? statusText(state);
   $('error').textContent = state.lastError ?? '';
   $('error').hidden = !state.lastError;
+  $('consent').hidden = !state.needsConsent;
+  if (state.needsConsent) {
+    $('status').textContent = 'One click between your accounts';
+    return;
+  }
+  $('status').textContent = message?.(state) ?? statusText(state);
   $('accounts').replaceChildren(
     ...state.accounts.map((account) => accountRow(account, account.id === state.activeId)),
   );
@@ -118,7 +185,10 @@ async function render(message) {
     candidates.length === 0 ? 'Name this account' : 'Or save it under a new name';
   $('save-button').textContent = 'Save account';
   delete $('save').dataset.overwrite;
-  $('add').hidden = state.accounts.length === 0 || (state.signedIn && !state.activeId);
+  // Someone who starts with this extension may not be signed in yet.
+  const isNew = state.accounts.length === 0;
+  $('add').hidden = state.signedIn && (isNew || !state.activeId);
+  $('add-label').textContent = isNew ? 'Sign in to muse.ai' : 'Add another account';
   $('note').textContent = MUSE_NOTES[state.muse] ?? '';
 }
 
@@ -143,6 +213,8 @@ $('save').addEventListener('submit', async (event) => {
     $('name').value = '';
   }
 });
+
+$('agree').addEventListener('click', () => run('Starting…', 'agree'));
 
 $('add').addEventListener('click', () =>
   run('Opening the sign-in page…', 'addAnother', {}, () => 'Sign in on muse.ai, then come back here to save it.'),

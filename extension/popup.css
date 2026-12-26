@@ -89,7 +89,7 @@ p {
   margin-bottom: 12px;
 }
 
-li {
+#accounts li {
   display: flex;
   align-items: center;
   padding-right: 6px;
@@ -98,12 +98,12 @@ li {
   background: var(--surface);
 }
 
-li:not(.current):has(.account:enabled:hover) {
+#accounts li:not(.current):has(.account:enabled:hover) {
   border-color: var(--accent);
   background: var(--hover);
 }
 
-li.current {
+#accounts li.current {
   border-color: var(--active-line);
   background: var(--active);
 }
@@ -123,6 +123,25 @@ button {
 
 button:disabled {
   cursor: default;
+}
+
+.account:disabled {
+  pointer-events: none; /* the row gets the press, so it can be dragged too */
+}
+
+#accounts li {
+  user-select: none;
+}
+
+#accounts li.dragging {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px #0003;
+}
+
+#accounts:has(.dragging) {
+  cursor: grabbing;
 }
 
 button:focus-visible,
@@ -241,7 +260,8 @@ input::placeholder {
   color: var(--muted);
 }
 
-#save-button {
+#save-button,
+#agree {
   min-height: 40px;
   padding: 8px 12px;
   background: var(--accent);
@@ -250,7 +270,8 @@ input::placeholder {
   overflow-wrap: anywhere;
 }
 
-#save-button:enabled:hover {
+#save-button:enabled:hover,
+#agree:enabled:hover {
   background: var(--accent-hover);
 }
 
@@ -270,4 +291,34 @@ input::placeholder {
 #add:enabled:hover {
   border-color: var(--accent);
   background: var(--hover);
+}
+
+#consent {
+  display: grid;
+  gap: 10px;
+}
+
+#consent h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+#consent ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+#consent .small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+a {
+  color: var(--accent-text);
 }
