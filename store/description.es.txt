@@ -16,7 +16,7 @@ CÓMO EMPEZAR
 2. Elige "Add another account" y haz lo mismo con la siguiente.
 3. Haz clic en un nombre cuando quieras cambiar.
 
-Al cambiar, se detiene la tarea del navegador que siga activa en el panel lateral.
+El panel lateral se cierra en cada cambio. Pulsa Alt+Shift+C para volver a abrirlo. Si hay una tarea del navegador en marcha, se detiene.
 
 PRIVACIDAD
 Los datos guardados se quedan en tu ordenador, cifrados con AES-256. Sin servidor, sin rastreo y sin anuncios. La clave está en el mismo perfil de Chrome, así que no la uses en un ordenador compartido.

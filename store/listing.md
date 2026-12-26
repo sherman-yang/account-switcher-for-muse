@@ -35,6 +35,7 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 | `cookies` | A muse.ai login consists of cookies. The extension saves the muse.ai cookies of each account that the user adds, and puts them back when the user chooses that account. |
 | `management` | The Muse extension caches the account it is signed in with. After a switch, it has to be turned off and on again so that it signs in with the new account. No other extension is read or changed. |
 | `scripting` | Swaps the page data (localStorage) of the accounts inside muse.ai pages, stops those pages while the login changes, and reads the account ID that a page was loaded for. |
+| `offscreen` | The side panel of the Muse extension uses the page data (localStorage) of muse.ai too. When the user switches while no muse.ai tab is open, a hidden page with a small muse.ai page swaps this data, and is closed right after. |
 | `storage` | Saves the user's accounts on the computer, encrypted. |
 | `unlimitedStorage` | Protects the saved accounts and their encryption key from being evicted when disk space is low, and leaves enough room for the page data of several accounts. |
 | Host permission `*://*.muse.ai/*` | The extension works only with muse.ai. It reads and sets its cookies, refreshes its tabs and reads the ID of the signed-in account from its home page. `http` is included because Chrome handles cookies without the Secure attribute as `http`. Subdomains are included because the login uses them too. |
@@ -46,6 +47,8 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 - Personally identifiable information: the account ID and the names that the user enters.
 - Authentication information: the muse.ai login cookies.
 - Website content: the page data that muse.ai keeps in localStorage.
+
+None of the types fits the check whether the Muse extension is installed and on. The privacy policy names it.
 
 "Web history" doesn't apply: the extension looks only at the addresses of open muse.ai tabs to refresh them, and doesn't save them.
 

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](PRIVACY.zh-CN.md)
 
-Account Switcher for Muse ("the extension") · Effective December 25, 2026
+Account Switcher for Muse ("the extension") · Effective December 26, 2026
 
 The extension switches between your own muse.ai accounts. To do that, it saves the logins of those accounts on your computer. The developer never receives any of your data.
 
@@ -19,8 +19,9 @@ Before the extension reads or saves anything, its popup lists the data and asks 
 | Page data that muse.ai keeps in your browser (localStorage), which can include settings and drafts | To keep the page data of your accounts apart |
 | The names that you give your accounts | To show them in the list |
 | The addresses of your open muse.ai tabs | To refresh those tabs after a switch. They are not saved |
+| Whether the Muse extension is installed and turned on | To turn it off and on again in a switch, so that it uses the new account. Whether it was on is saved only until the switch is finished |
 
-To find the account ID, the extension requests the muse.ai home page with your current login. It uses only the ID and does not save the page.
+To find the account ID, the extension requests the muse.ai home page with your current login. It uses only the ID and does not save the page. When you switch while no muse.ai tab is open, a hidden page of the extension loads a small muse.ai page for a moment, to swap the page data.
 
 The extension does not read your passwords, and it has no access to the pages or cookies of other websites.
 
@@ -34,7 +35,7 @@ Nobody. The extension has no server, no analytics and no advertising, and it doe
 
 ## How long the data is kept
 
-- The data of an account is kept until you remove the account in the popup.
+- The data of an account is kept until you remove the account in the popup. If you were signed in to it, its account ID is kept until the page data of another account takes the place of its own in your browser. This way it keeps its page data if you save it again.
 - All data is deleted when you remove the extension from Chrome.
 
 ## Limited Use

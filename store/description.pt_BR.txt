@@ -16,7 +16,7 @@ COMO COMEÇAR
 2. Escolha "Add another account" e faça o mesmo com a próxima.
 3. Clique em um nome sempre que quiser trocar.
 
-A troca interrompe a tarefa do navegador que ainda estiver ativa no painel lateral.
+O painel lateral fecha a cada troca. Pressione Alt+Shift+C para abri-lo de novo. Uma tarefa do navegador ainda ativa é interrompida.
 
 PRIVACIDADE
 Os logins salvos ficam no seu computador, criptografados com AES-256. Sem servidor, sem rastreamento e sem anúncios. A chave fica no mesmo perfil do Chrome, então não use em um computador compartilhado.

@@ -33,7 +33,7 @@ Some tools give a single tab its own login. The Muse extension doesn't use the l
 ## Requirements
 
 - Chrome 137 or later
-- The Muse extension is optional
+- muse.ai in a tab, the Muse side panel, or both. You can sign in to an account in either of them
 
 ## Installation
 
@@ -54,13 +54,21 @@ To update, get the latest code and click the refresh button of the extension in 
 ### Add your accounts
 
 1. Click the extension icon, read which data is saved and click **Agree and continue**.
-2. Sign in to muse.ai in a normal tab. If you use SessionShift, click "Reset to default" in that tab first.
+2. Sign in to muse.ai in a normal tab or in the Muse side panel. If you use SessionShift, click "Reset to default" in that tab first.
 3. Click the extension icon, enter a name and click **Save account**.
 4. Click **Add another account**, sign in to the next account on the page that opens, and save it too.
 
 ### Switch
 
-Click the extension icon, then an account. The muse.ai tabs open the main chat of that account. If you use the Muse extension, press Alt+Shift+C to reopen its side panel.
+Click the extension icon, then an account. This works on any page:
+
+| You use | What happens |
+| --- | --- |
+| muse.ai in a tab | The muse.ai tabs open the main chat of that account |
+| Only the Muse side panel | The panel closes. Press Alt+Shift+C to reopen it with that account |
+| Both | Both of the above |
+
+**The Muse side panel closes when you switch, and you have to open it again:** press Alt+Shift+C or click the icon of the Muse extension. Chrome doesn't let one extension open the side panel of another, so this can't happen by itself.
 
 ### Sort
 
@@ -72,6 +80,7 @@ Drag an account up or down with the mouse. With the keyboard, select an account 
 - Don't sign out on the website, because that can end the saved login. Use **Add another account** instead.
 - Don't open other muse.ai pages while you sign in. The sign-in page may otherwise report "Your login session expired" and need a refresh.
 - If you see "This account isn’t saved yet", check which account muse.ai shows, then click its name under "Which account is this?". A wrong choice replaces the saved login of that account. If it is none of them, save it under a new name.
+- To rename the account you are signed in to, remove it and save it again under the new name.
 - A red `!` on the icon means that the last action failed. Open the popup to see why.
 
 ## How it works
@@ -79,13 +88,15 @@ Drag an account up or down with the mouse. With the keyboard, select an account 
 The Muse extension signs in with Chrome's shared muse.ai cookies and caches the result. A switch therefore replaces those cookies and then restarts the Muse extension:
 
 1. Identify the current account and make sure that it is saved. If it isn't, stop without changing anything.
-2. Stop the muse.ai pages, update the saved login of the current account and note what is needed to undo the switch.
-3. Turn off the Muse extension, put in the cookies of the new account, check each one and read the account ID.
+2. Stop the muse.ai pages and check the account once more. Update its saved login and note what is needed to undo the switch.
+3. Turn off the Muse extension, put in the cookies of the new account, check each one and read the account ID. If a late answer has brought back the old account, try once more.
 4. Swap the page data (localStorage), turn the Muse extension back on and open the muse.ai home page in the muse.ai tabs. Spaces and chats belong to one account, so the new account couldn't open the old page. The Muse extension is left alone if it was off or is not installed.
 
-If replacing the cookies fails, the previous account is restored, the tabs stay on their pages and the reason is shown. If Chrome quits during a switch, the switch is undone at the next start.
+If step 3 fails, the previous account is restored, the tabs stay on their pages and the reason is shown. If Chrome quits during a switch, the switch is undone at the next start.
 
 **Account ID.** muse.ai can replace its login cookie at any time. When the cookie doesn't match a saved login, the extension reads the muse.ai home page once and takes the account ID (`viewerId`) from it. If a saved login has ended and its account has no ID yet, the next login within 2 minutes is linked to that account, unless its ID belongs to another saved account. When an account can't be confirmed, no saved login is changed and the popup asks you.
+
+**Page data.** The page data of the old account is saved before that of the new one is put in. This needs a loaded muse.ai page. If there is none and the Muse extension is on, a hidden page of this extension loads a small one (`robots.txt`) for a moment, because the side panel uses the same page data. Without the Muse extension it happens when the next page loads.
 
 **Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it.
 
@@ -101,13 +112,14 @@ See also the [privacy policy](PRIVACY.md).
 - **Encryption:** everything is encrypted with AES-256-GCM. The key is made on your computer, and code can't export it. It is kept in the IndexedDB of the extension, in the same Chrome profile, so a person or program that can copy your whole profile may still be able to use the saved logins. Don't use this extension on a shared computer.
 - **If the key is missing or damaged:** the popup says so and nothing is changed. The saved accounts can't be recovered then. Remove the extension, add it again and save your accounts again.
 - **Who can read it in Chrome:** only the background worker and the popup of this extension, not scripts inside web pages.
-- **Network:** the extension sends requests only to muse.ai, to read the home page and find out which account is signed in.
+- **Network:** the extension contacts only muse.ai. It reads the home page to find out which account is signed in, opens the home page or the sign-in page in tabs, and loads `robots.txt` in a hidden page.
 
 | Permission | Used for |
 | --- | --- |
 | `cookies`, `*://*.muse.ai/*` | Read and replace the muse.ai login, identify the account |
-| `management` | Restart the Muse extension |
+| `management` | See whether the Muse extension is installed and on, and restart it |
 | `scripting` | Swap the page data inside muse.ai pages |
+| `offscreen` | Swap the page data in a hidden page when no muse.ai tab is open |
 | `storage`, `unlimitedStorage` | Save the accounts on your computer |
 
 ## Limitations
@@ -118,6 +130,7 @@ See also the [privacy policy](PRIVACY.md).
   - The sign-in page skips suggested accounts because of its `aymh_complete` parameter. If that stops working, the list appears again, and signing in still works.
 - When a saved login has ended on the server, sign in again. The saved login is then updated.
 - Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
+- If you sign out and sign in to another account on muse.ai itself, its page data is swapped at the next load of a muse.ai tab. If you do that in the side panel without a muse.ai tab, it is swapped at the next switch. Until then both accounts share the page data of the old one, and it stays with the old one. **Add another account** avoids this.
 - A muse.ai tab that Chrome has unloaded keeps its address. If that is a space of another account, it shows "Space isn’t available yet" when you open it.
 - The IndexedDB data of muse.ai is not switched.
 - Accounts that a version before 1.4.0 has saved are encrypted at the first start. Chrome may keep the old, readable copies in its files until it cleans them up. Versions before 1.4.0 can't read the encrypted accounts.
@@ -152,6 +165,8 @@ End-to-end checks without the Muse extension:
 ```bash
 node tests/e2e.mjs --without-muse
 ```
+
+To save time, run the end-to-end checks in two parts, each in its own copy of the repository: `--no-panel` leaves out the side panel, and `--panel` checks only that.
 
 Images of the store listing and this page, needed after every visible change. They need the headless browser of Playwright (`npx playwright install chromium`):
 

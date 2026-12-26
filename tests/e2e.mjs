@@ -48,6 +48,7 @@ const sessions = new Map();
 const visits = { signIn: 0, suggestions: 0 };
 const website = { renewOnLoad: false, signsInAgain: null };
 const withMuse = !process.argv.includes('--without-muse');
+let museId = null;
 function startServer() {
   const key = path.join(work, 'key.pem');
   const cert = path.join(work, 'cert.pem');
@@ -106,7 +107,11 @@ function startServer() {
     // The real page embeds its data as escaped JSON.
     const renew = website.renewOnLoad ? `<script>fetch('/renew')</script>` : '';
     const data = user ? `${renew}<script>self.data = "{\\"viewerId\\":\\"${1000 + user.charCodeAt(0)}\\"}"</script>` : '';
-    return send(200, `<!doctype html><title>muse</title><p>muse${data}`, { 'content-type': 'text/html' });
+    // Tells the Muse extension whose page this is.
+    const hello = user && withMuse && url.pathname === '/'
+      ? `<script>setTimeout(() => { self.link = chrome.runtime.connect('${museId}'); link.postMessage({ type: 'link.hello', user: '${user}' }); }, 400)</script>`
+      : '';
+    return send(200, `<!doctype html><title>muse</title><p>muse${data}${hello}`, { 'content-type': 'text/html' });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -121,23 +126,88 @@ function writeExtension(name, manifest, files) {
   return dir;
 }
 
-// Signs in the way the Muse extension does: asks muse.ai with Chrome's shared
-// cookies, then keeps the answer in chrome.storage.session.
+// Follows the public code of the Muse extension. It keeps its account until it is told
+// or notices that the login changed: at every muse.ai page that loads, and when the
+// website names the account of the page in the tab in front (`link.hello`).
 const writeMuse = () =>
   writeExtension(
     'muse',
-    { permissions: ['storage'], host_permissions: ['https://muse.ai/*'] },
     {
-      'panel.html': '<!doctype html><script src="panel.js"></script>',
-      'panel.js': `window.account = async () => {
-        const { pairing } = await chrome.storage.session.get('pairing');
-        if (pairing) return pairing.user;
-        const response = await fetch('https://muse.ai/api/hatch/extension-pairing', { method: 'POST', credentials: 'include' });
-        if (!response.ok) return null;
-        const fresh = await response.json();
-        await chrome.storage.session.set({ pairing: fresh });
-        return fresh.user;
-      };`,
+      permissions: ['storage', 'tabs', 'sidePanel'],
+      host_permissions: ['https://muse.ai/*'],
+      externally_connectable: { matches: ['https://muse.ai/*'] },
+      side_panel: { default_path: 'panel.html' },
+      background: { service_worker: 'bg.js' },
+    },
+    {
+      'bg.js': `
+        let last = 0;
+        let queue = Promise.resolve();
+        const inTurn = (task) => (queue = queue.then(task).catch((error) => console.error(error)));
+        const ask = async () => {
+          const response = await fetch('https://muse.ai/api/hatch/extension-pairing', { method: 'POST', credentials: 'include', cache: 'no-store' });
+          return response.ok ? (await response.json()).user : null;
+        };
+        const get = async () => (await chrome.storage.session.get({ user: null })).user;
+        const set = (user) => chrome.storage.session.set({ user, known: true });
+        const check = async () => {
+          const user = await get();
+          if (!user) return;
+          const now = await ask();
+          await inTurn(async () => {
+            if ((await get()) === user && now !== user) await set(null);
+          });
+        };
+        const setUp = async (forced) => {
+          if (await get()) return check();
+          if (!forced && last && Date.now() - last < 30000) return;
+          last = Date.now();
+          const now = await ask();
+          await inTurn(async () => {
+            if (!(await get())) await set(now);
+          });
+        };
+        const link = (user) => inTurn(async () => {
+          if ((await get()) !== user) await set(await ask());
+        });
+        chrome.tabs.onUpdated.addListener((id, info, tab) => {
+          if (info.status === 'complete' && tab.url?.startsWith('https://muse.ai/')) setUp(false);
+        });
+        chrome.runtime.onConnect.addListener(() => setUp(true));
+        chrome.runtime.onMessage.addListener(() => void check());
+        chrome.runtime.onConnectExternal.addListener((port) => port.onMessage.addListener(async ({ user }) => {
+          const { tab } = port.sender;
+          if (!tab || tab.url.startsWith('chrome-extension:')) {
+            const now = await get();
+            if (now && now !== user) link(user);
+          } else if ((await chrome.tabs.get(tab.id)).active) link(user);
+        }));
+        setUp(false);
+      `,
+      'panel.html': '<!doctype html><body><script src="panel.js"></script>',
+      'panel.js': `
+        chrome.runtime.connect({ name: 'muse-ui' });
+        const state = () => chrome.storage.session.get({ user: null, known: false });
+        window.account = async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          return (await state()).user;
+        };
+        let shown = null;
+        const show = async () => {
+          const { user } = await state();
+          if (user === shown) return;
+          shown = user;
+          document.querySelector('iframe')?.remove();
+          if (!user) return;
+          const frame = document.createElement('iframe');
+          let loads = 0;
+          frame.onload = () => ++loads > 1 && chrome.runtime.sendMessage('session.check');
+          frame.src = 'https://muse.ai/';
+          document.body.append(frame);
+        };
+        chrome.storage.session.onChanged.addListener(show);
+        show();
+      `,
     },
   );
 
@@ -160,7 +230,8 @@ const writeTabIsolator = () =>
 
 async function connect(profile) {
   const portFile = path.join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);
+  const written = () => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('/devtools/');
+  for (let i = 0; i < 150 && !written(); i++) await sleep(100);
   const [port, wsPath] = fs.readFileSync(portFile, 'utf8').split('\n');
   const socket = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
   await new Promise((resolve, reject) => Object.assign(socket, { onopen: resolve, onerror: reject }));
@@ -219,6 +290,7 @@ async function main() {
   fs.mkdirSync(work);
   const server = await startServer();
   const museDir = writeMuse();
+  museId = extensionId(museDir);
   const isolatorDir = writeTabIsolator();
   const switcherDir = path.join(work, 'switcher');
   fs.cpSync(path.join(root, 'extension'), switcherDir, { recursive: true });
@@ -253,7 +325,10 @@ async function main() {
   };
 
   let failed = 0;
+  // To save time, --panel runs only the checks of the side panel, and --no-panel the others.
+  const panelOnly = process.argv.includes('--panel');
   const check = async (name, body) => {
+    if (process.argv.includes(/side panel/.test(name) ? '--no-panel' : '--panel')) return;
     const started = Date.now();
     try {
       await body();
@@ -279,6 +354,22 @@ async function main() {
       const user = await panel.eval('window.account()');
       await call('Target.closeTarget', { targetId: panel.targetId });
       return user;
+    };
+    const panelTarget = async () =>
+      (await call('Target.getTargets', { filter: [{}] })).targetInfos.find(({ url }) => url === `chrome-extension://${museId}/panel.html`);
+    // Opens Muse's own side panel, which needs a click. Returns a function that runs code in it.
+    const openPanel = async () => {
+      const helper = await open(`chrome-extension://${museId}/panel.html?helper`);
+      await helper.call('Runtime.evaluate', {
+        userGesture: true,
+        awaitPromise: true,
+        expression: `chrome.windows.getCurrent().then(({ id }) => chrome.sidePanel.open({ windowId: id }))`,
+      });
+      await until(panelTarget, 'the side panel');
+      await call('Target.closeTarget', { targetId: helper.targetId });
+      const { sessionId } = await call('Target.attachToTarget', { targetId: (await panelTarget()).targetId, flatten: true });
+      return async (expression) =>
+        (await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result.value;
     };
     const text = (id) => popup.eval(`document.getElementById('${id}').textContent`);
     const idle = () => until(() => popup.eval(`!document.getElementById('name').disabled && !/…$/.test(document.getElementById('status').textContent)`), 'popup');
@@ -320,6 +411,17 @@ async function main() {
 
     const shown = (id) => popup.eval(`document.getElementById('${id}').checkVisibility()`);
 
+    if (panelOnly) {
+      await click('#agree');
+      await visit('/login?user=A');
+      await web.eval(`localStorage.setItem('draft', 'from A')`);
+      await save('A');
+      await click('#add');
+      await visit('/login?user=B');
+      await save('B');
+      await web.eval(`localStorage.setItem('draft', 'from B')`);
+    }
+
     await check('asks a new user to agree before it reads or saves anything', async () => {
       await idle();
       assert.equal(await shown('consent'), true);
@@ -329,6 +431,15 @@ async function main() {
       assert.equal(await shown('consent'), false);
       await refresh();
       assert.equal(await shown('consent'), false);
+    });
+
+    await check('the popup stays usable when the extension does not answer', async () => {
+      await popup.eval(`void (chrome.runtime.sendMessage = () => Promise.reject(new Error('stopped')))`);
+      await click('#add');
+      assert.match(await text('error'), /didn’t answer/);
+      assert.equal(await popup.eval(`document.getElementById('add').disabled`), false);
+      await refresh();
+      assert.equal(await shown('error'), false);
     });
 
     await check('leads a new user to the sign-in page', async () => {
@@ -408,20 +519,20 @@ async function main() {
       assert.deepEqual(await stored('accounts'), before);
     });
 
-    if (withMuse) await check('problem reproduced: a login change alone leaves Muse on the old account', async () => {
+    if (withMuse) await check('problem reproduced: a login change alone does not bring Muse to the new account', async () => {
       const token = [...sessions].find(([, user]) => user === 'A')[0];
       const swap = (value) => popup.eval(`chrome.cookies.set({ url: 'https://muse.ai/', name: 'hatch_sess', value: '${value}', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 86400 }).then(() => 1)`);
       const tokenB = (await jar()).find((item) => item.name === 'hatch_sess').value;
       await swap(token);
       assert.equal(await webUser(), 'A');
-      assert.equal(await museUser(), 'B');
+      assert.notEqual(await museUser(), 'A');
       await swap(tokenB);
       await sleep(300);
     });
 
     await check('one click switches the website and Muse to A', async () => {
       await choose('A');
-      assert.equal(await text('status'), withMuse ? 'Switched to A. Press Alt+Shift+C to reopen Muse.' : 'Switched to A.');
+      assert.match(await text('status'), withMuse ? /^Switched to A\. Press Alt\+Shift\+C to reopen Muse\.$/ : /^Switched to A\.$/);
       assert.equal(await webUser(), 'A');
       assert.equal(await museUser(), 'A');
     });
@@ -585,6 +696,70 @@ async function main() {
       await until(() => web.eval(`document.readyState === 'complete' && location.pathname === '${route}'`));
     };
     const route = () => web.eval('location.pathname');
+
+    await check('page data follows a sign-in on the website itself', async () => {
+      const draft = () => web.eval(`localStorage.getItem('draft')`);
+      assert.equal(await draft(), 'from A');
+      // Signed out in the browser only, so that the login of A stays valid.
+      await popup.eval(`chrome.cookies.remove({ url: 'https://muse.ai/', name: 'hatch_sess' })`);
+      await sleep(1800);
+      await visit('/login?user=B');
+      await sleep(500);
+      assert.equal(await draft(), 'from A', 'the page is not disturbed during the sign-in');
+      await show('/');
+      await until(async () => (await draft()) === 'from B', 'the page data of B');
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as B');
+      await choose('A');
+      assert.equal(await draft(), 'from A');
+    });
+
+    await check(withMuse ? 'the Muse side panel alone can be switched, without a muse.ai page' : 'switches without a muse.ai page', async () => {
+      const cookieUser = async () => sessions.get((await jar()).find((item) => item.name === 'hatch_sess')?.value);
+      const webUserBefore = cookieUser();
+      await web.call('Page.navigate', { url: 'about:blank' });
+      await until(() => web.eval(`location.href === 'about:blank'`));
+      assert.equal(await popup.eval(`chrome.tabs.query({ url: '*://*.muse.ai/*' }).then((tabs) => tabs.length)`), 0);
+      const newTabs = `chrome.storage.session.get({ created: 0 }).then(({ created }) => created)`;
+      const watch = `chrome.tabs.onCreated.addListener(async () => chrome.storage.session.set({ created: (await chrome.storage.session.get({ created: 0 })).created + 1 }))`;
+      for (const name of (await webUserBefore) === 'B' ? ['A', 'B', 'A', 'B'] : ['B', 'A', 'B']) {
+        await refresh();
+        await popup.eval(`chrome.storage.session.set({ created: 0 })`);
+        await popup.eval(`(${watch}, 1)`);
+        const row = await popup.eval(`[...document.querySelectorAll('.account')].findIndex((button) => button.textContent === '${name}')`);
+        await click(`li:nth-child(${row + 1}) .account`);
+        assert.equal(await popup.eval(newTabs), 0, 'no tab is opened for the switch');
+        assert.match(await text('status'), new RegExp(`^Switched to ${name}\\.`));
+        assert.equal(await cookieUser(), name);
+        if (withMuse) assert.equal(await museUser(), name);
+        // The panel shares the page data, so it can't wait for a page.
+        assert.equal(await stored('pageStorageDue'), !withMuse && name !== 'A');
+      }
+      assert.equal(await popup.eval(`chrome.tabs.query({ url: '*://*.muse.ai/*' }).then((tabs) => tabs.length)`), 0, 'no page stays open');
+      // A page that is opened later shows the same account and its own data.
+      await show('/');
+      assert.equal(await webUser(), 'B');
+      await until(() => web.eval(`localStorage.getItem('draft') === 'from B'`), 'the page data of B');
+      await choose('A');
+      assert.equal(await web.eval(`localStorage.getItem('draft')`), 'from A');
+    });
+
+    if (withMuse) await check('five quick switches bring the real side panel along, once it is opened again', async () => {
+      await show('/');
+      const tabs = () => popup.eval(`chrome.tabs.query({}).then((all) => all.length)`);
+      const before = await tabs();
+      const names = (await webUser()) === 'A' ? ['B', 'A', 'B', 'A', 'B', 'A'] : ['A', 'B', 'A', 'B', 'A'];
+      for (const name of names) {
+        const panel = await openPanel();
+        await choose(name);
+        assert.match(await text('status'), /Press Alt\+Shift\+C to reopen Muse/);
+        await until(async () => !(await panelTarget()), 'the side panel to close');
+        assert.equal(await webUser(), name);
+        assert.equal(await tabs(), before, 'no tab appears');
+        assert.notEqual(panel, null);
+      }
+      await until(async () => (await (await openPanel())('window.account()')) === names.at(-1), 'the panel to show the account');
+    });
 
     await check('leaves a page of the old account for the home page', async () => {
       await show('/library/artifacts/space-of-A');

@@ -5,6 +5,9 @@
 // can never interleave with a switch.
 
 import { createVault, VaultError } from './vault.js';
+import './page-storage.js';
+
+const { readPageStorage, writePageStorage } = globalThis.pageStorage;
 
 export const MUSE_EXTENSION_ID = 'jnakhhjmpmoohbjgfccbccfoifnmbdjd';
 
@@ -22,6 +25,8 @@ const EXPECT_LOGIN_MS = 2 * 60 * 1000;
 // first asks Facebook, Instagram and Meta which accounts to suggest.
 const SIGN_IN_URL = `${ORIGIN}/?aymh_complete=1`;
 const SUGGESTIONS_KEY = 'hatch_aymh_cards';
+// A page of the website without any code of its own.
+const PLAIN_URL = `${ORIGIN}/robots.txt`;
 // The signed-in page names its account in embedded data: \"viewerId\":\"123\"
 const VIEWER_ID = /viewerId\\*"\s*:\s*\\*"(\d+)/g;
 
@@ -35,6 +40,7 @@ const EMPTY_STATE = {
   activeId: null, // the saved account that Chrome is signed in to, if known
   expected: null, // { id, until }: the account just switched to, if its saved login had ended
   pageStorageOwner: null, // the account that muse.ai's localStorage belongs to
+  removedViewerId: null, // the viewerId of that account, if it was removed from the list
   pageStorageDue: false, // localStorage still has to be swapped to activeId
   pending: null, // journal of a running switch, see swapLogin
   lastError: null,
@@ -58,6 +64,9 @@ const cookieKey = (cookie) =>
 
 const cookieUrl = (cookie) =>
   `${cookie.secure ? 'https' : 'http'}://${cookie.domain.replace(/^\./, '')}${cookie.path}`;
+
+// False for a tab that has only just been opened: it has no address yet.
+const isMainPage = ({ url }) => Boolean(url?.startsWith(`${ORIGIN}/`));
 
 const unexpired = (cookies) =>
   cookies.filter((cookie) => !cookie.expirationDate || cookie.expirationDate * 1000 > Date.now());
@@ -92,21 +101,6 @@ function forgetSuggestions(key) {
   localStorage.removeItem(key);
 }
 
-// Runs inside a muse.ai page. Returns the entries it replaced.
-function replacePageStorage(keepPrefix, entries) {
-  const previous = {};
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(keepPrefix)) continue;
-    previous[key] = localStorage.getItem(key);
-    localStorage.removeItem(key);
-  }
-  for (const key of Object.keys(sessionStorage)) {
-    if (!key.startsWith(keepPrefix)) sessionStorage.removeItem(key);
-  }
-  for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
-  return previous;
-}
-
 export function createSwitcher(
   api,
   {
@@ -114,6 +108,7 @@ export function createSwitcher(
     vault = createVault(api.storage.local),
     settleMs = 250,
     signOutMs = 1000,
+    pageTimeoutMs = PAGE_TIMEOUT_MS,
     fetchPage = (url, options) => fetch(url, options),
   } = {},
 ) {
@@ -127,6 +122,8 @@ export function createSwitcher(
   const settle = () => new Promise((resolve) => setTimeout(resolve, settleMs));
   const load = () => vault.get(EMPTY_STATE);
   const patch = (changes) => vault.set(changes);
+  let lookedUp = null; // the login that the website was last asked about
+  let unanswered = false; // whether it could not tell whose login that is
   const agreed = (state) => state.consent === CONSENT;
   const activeOf = (state) => state.accounts.find((account) => account.id === state.activeId);
   const expectedOf = ({ accounts, expected }) =>
@@ -161,15 +158,16 @@ export function createSwitcher(
     await api.cookies.set(details);
   }
 
-  // Throws unless Chrome ends up holding exactly this login.
+  // Throws unless Chrome ends up holding exactly this login. The website may already
+  // have given its other cookies a new value.
   async function replaceCookies(wanted) {
     for (const cookie of await readCookies()) await removeCookie(cookie);
     for (const cookie of wanted) await setCookie(cookie);
     // A response that was already on its way could still overwrite the login.
     await settle();
     const stored = await readCookies();
-    const values = new Map(stored.map((cookie) => [cookieKey(cookie), cookie.value]));
-    const missing = wanted.filter((cookie) => values.get(cookieKey(cookie)) !== cookie.value);
+    const present = new Set(stored.map(cookieKey));
+    const missing = wanted.filter((cookie) => !present.has(cookieKey(cookie)));
     if (missing.length > 0) {
       throw new Error(`cookies not restored: ${missing.map((cookie) => cookie.name).join(', ')}`);
     }
@@ -186,7 +184,7 @@ export function createSwitcher(
         credentials: 'include',
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(pageTimeoutMs),
       });
       if (!response.ok) return { viewerId: null, ended: false };
       const ids = new Set([...(await response.text()).matchAll(VIEWER_ID)].map((match) => match[1]));
@@ -202,10 +200,24 @@ export function createSwitcher(
     for (let attempt = 0; attempt < 3 && isSignedIn(cookies); attempt += 1) {
       const { viewerId, ended } = await whoIsSignedIn();
       const after = await readCookies();
+      lookedUp = sessionOf(after);
+      unanswered = !viewerId && !ended;
       if (sameSession(cookies, after)) return { cookies: after, viewerId, ended };
       cookies = after;
     }
     return { cookies, viewerId: null, ended: !isSignedIn(cookies) };
+  }
+
+  // Decides whose page data the pages hold now that `account` is signed in. When it
+  // is another account's, or nobody's while this one has its own, a swap is due.
+  function claimPageStorage(state, account) {
+    const isNobodys = !state.pageStorageOwner && !state.pageStorageDue;
+    const wasRemoved = state.removedViewerId !== null && state.removedViewerId === account.viewerId;
+    if (wasRemoved || (isNobodys && Object.keys(account.pageStorage ?? {}).length === 0)) {
+      state.pageStorageOwner = account.id;
+      state.removedViewerId = null;
+    }
+    state.pageStorageDue = state.pageStorageOwner !== account.id;
   }
 
   // Finds the saved account that Chrome is signed in to and makes it the active
@@ -214,11 +226,12 @@ export function createSwitcher(
   async function recognize(state) {
     const activate = async (account) => {
       if (state.activeId !== account.id) {
-        Object.assign(state, { activeId: account.id, pageStorageOwner: account.id, pageStorageDue: false });
+        state.activeId = account.id;
+        claimPageStorage(state, account);
       }
       if (account.viewerId) state.expected = null;
-      const { accounts, activeId, expected, pageStorageOwner, pageStorageDue } = state;
-      await patch({ accounts, activeId, expected, pageStorageOwner, pageStorageDue });
+      const { accounts, activeId, expected, pageStorageOwner, pageStorageDue, removedViewerId } = state;
+      await patch({ accounts, activeId, expected, pageStorageOwner, pageStorageDue, removedViewerId });
       return account;
     };
     const active = activeOf(state);
@@ -239,7 +252,15 @@ export function createSwitcher(
       // Not a known ID. After a switch to an account whose saved login had ended,
       // the website soon signs in again. That login is taken for this account's.
       const expected = expectedOf(state);
-      if (!expected) return null;
+      if (!expected) {
+        // Someone new. The page data of the account before is put away.
+        const owner = state.accounts.find((account) => account.id === state.pageStorageOwner);
+        if (owner?.viewerId) {
+          Object.assign(state, { activeId: null, pageStorageDue: true });
+          await patch({ activeId: null, pageStorageDue: true });
+        }
+        return null;
+      }
       expected.viewerId = viewerId;
       matches.push(expected);
     }
@@ -259,6 +280,19 @@ export function createSwitcher(
     (await api.tabs.query({ url: TAB_PATTERN }))
       .filter((tab) => !tab.discarded)
       .sort((a, b) => Number(b.active) - Number(a.active));
+
+  // Takes the port of the muse.ai frame in the hidden page while one is awaited.
+  let onFrame = null;
+  const closeHiddenPage = () => api.offscreen.closeDocument().catch(() => {});
+  function runInFrame(port, func, args) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, SCRIPT_TIMEOUT_MS);
+      port.onMessage.addListener(({ result }) => resolve(result));
+      port.postMessage({ run: func.name, args });
+    });
+  }
+  const runIn = (page, func, args) =>
+    page.port ? runInFrame(page.port, func, args) : runInTab(page.id, func, args);
 
   // Returns undefined when the page cannot run it. A frozen tab never answers.
   async function runInTab(tabId, func, args = [], allFrames = false) {
@@ -281,15 +315,15 @@ export function createSwitcher(
   }
 
   // Shows the new account in every tab. Spaces and chats belong to one account, so
-  // a tab that shows one goes to the home page. A tab with a SessionShift login of
-  // another account stays where it is.
-  async function showNewAccount(leavingId) {
+  // a tab that shows one goes to the home page. A tab stays on its page when that
+  // belongs to the new account, or to the SessionShift login of another one.
+  async function showNewAccount(leavingId, currentId) {
     await Promise.all(
       (await liveTabs()).map(async (tab) => {
-        let home = new URL(tab.url).origin === ORIGIN && tab.url !== `${ORIGIN}/`;
-        if (home && leavingId) {
+        let home = isMainPage(tab) && tab.url !== `${ORIGIN}/`;
+        if (home && (leavingId || currentId)) {
           const shown = await runInTab(tab.id, pageAccount, [VIEWER_ID.source]);
-          home = !shown || shown === leavingId;
+          home = !shown || (leavingId ? shown === leavingId : shown !== currentId);
         }
         const show = home ? api.tabs.update(tab.id, { url: `${ORIGIN}/` }) : api.tabs.reload(tab.id);
         await show.catch(() => {});
@@ -301,46 +335,99 @@ export function createSwitcher(
   // over the sign-in cookies, and the ones before it report an expired session.
   async function openSignIn() {
     const tabs = await liveTabs();
-    const main = tabs.find((tab) => new URL(tab.url).origin === ORIGIN);
+    const main = tabs.find(isMainPage);
     if (!main) {
       await api.tabs.create({ url: SIGN_IN_URL });
       return;
     }
     await runInTab(main.id, forgetSuggestions, [SUGGESTIONS_KEY]);
-    await api.tabs.update(main.id, { active: true });
+    await api.tabs.update(main.id, { active: true }).catch(() => {});
+    await api.windows.update(main.windowId, { focused: true }).catch(() => {});
     for (const tab of tabs) {
       if (tab.id === main.id) continue;
       const unloaded = await api.tabs.discard(tab.id).catch(() => undefined);
       // Chrome never unloads the tab in front of another window.
       if (!unloaded) await api.tabs.reload(tab.id).catch(() => {});
     }
-    await api.tabs.update(main.id, { url: SIGN_IN_URL });
+    // The tab may have been closed in the meantime.
+    await api.tabs.update(main.id, { url: SIGN_IN_URL }).catch(() => api.tabs.create({ url: SIGN_IN_URL }));
   }
 
   // Gives each account its own muse.ai page data. Needs an open muse.ai page,
-  // so when there is none it stays due until the next one loads.
+  // so when there is none it stays due until the next one loads. The old data is
+  // saved before the page is changed, so a page that fails half way loses nothing.
   async function syncPageStorage(tabs) {
     const state = await load();
     if (!state.pageStorageDue) return false;
-    if (state.pageStorageOwner === state.activeId) {
+    if (state.activeId && state.pageStorageOwner === state.activeId) {
       await patch({ pageStorageDue: false });
       return false;
     }
     for (const tab of tabs) {
-      if (new URL(tab.url).origin !== ORIGIN) continue;
-      const entries = activeOf(state)?.pageStorage ?? {};
-      const previous = await runInTab(tab.id, replacePageStorage, [SESSIONSHIFT_PREFIX, entries]);
-      if (!previous) continue;
+      if (!isMainPage(tab)) continue;
       const owner = state.accounts.find((account) => account.id === state.pageStorageOwner);
-      if (owner) owner.pageStorage = previous;
-      await patch({
-        accounts: state.accounts,
-        pageStorageOwner: state.activeId,
-        pageStorageDue: false,
-      });
-      return true;
+      if (owner) {
+        const saved = await runIn(tab, readPageStorage, [ORIGIN, SESSIONSHIFT_PREFIX]);
+        if (!saved) continue;
+        owner.pageStorage = saved;
+        state.pageStorageOwner = null;
+        await patch({ accounts: state.accounts, pageStorageOwner: null });
+      }
+      const entries = activeOf(state)?.pageStorage ?? {};
+      const deadline = Date.now() + SCRIPT_TIMEOUT_MS;
+      if (await runIn(tab, writePageStorage, [ORIGIN, SESSIONSHIFT_PREFIX, entries, deadline])) {
+        await patch({ pageStorageOwner: state.activeId, pageStorageDue: false, removedViewerId: null });
+        return true;
+      }
     }
     return false;
+  }
+
+  // The side panel of the Muse extension shows muse.ai too, with the same page data.
+  // When no tab could swap it, the muse.ai frame of a hidden page does.
+  async function syncForPanel() {
+    if (!(await load()).pageStorageDue) return;
+    await closeHiddenPage(); // left over from a switch that was cut off
+    const timeout = new Promise((resolve) => setTimeout(resolve, pageTimeoutMs));
+    const frame = new Promise((resolve) => (onFrame = resolve));
+    try {
+      const opened = api.offscreen
+        .createDocument({
+          url: 'offscreen.html',
+          reasons: ['LOCAL_STORAGE'],
+          justification: 'Gives each account its own muse.ai page data while no muse.ai tab is open.',
+        })
+        .then(() => frame);
+      opened.catch(() => {}); // when it fails after the timeout
+      const port = await Promise.race([opened, timeout]);
+      if (port) await syncPageStorage([{ url: PLAIN_URL, port }]);
+    } finally {
+      onFrame = null;
+      await closeHiddenPage();
+    }
+  }
+
+  // Swaps the page data in the last step of a switch. When that fails, it stays due.
+  // Muse has to be turned back on in any case.
+  async function finishPageStorage(forPanel) {
+    try {
+      await syncPageStorage(await liveTabs());
+      if (forPanel) await syncForPanel();
+    } catch (error) {
+      console.error('[account-switcher] could not swap the page data', error);
+    }
+  }
+
+  // Swaps the page data if that is still due, and shows it in the tabs. While no
+  // one is signed in, the tabs are left alone to not disturb a sign-in.
+  async function refreshPageStorage(tabs) {
+    const state = await load();
+    if (!state.pageStorageDue) return;
+    const owner = state.accounts.find((account) => account.id === state.pageStorageOwner);
+    const swapped = await syncPageStorage(tabs);
+    if (swapped && isSignedIn(await readCookies())) {
+      await showNewAccount(owner?.viewerId, activeOf(state)?.viewerId);
+    }
   }
 
   // ---- switching -----------------------------------------------------------
@@ -359,7 +446,10 @@ export function createSwitcher(
         () => false,
       );
     }
-    await patch(restored ? { pending: null } : { pending: null, activeId: null });
+    // When this can't be saved, the next start of the worker does the same again.
+    await patch(restored ? { pending: null } : { pending: null, activeId: null }).catch((error) =>
+      console.error('[account-switcher]', error),
+    );
     return (
       (restored
         ? 'Your previous account was restored.'
@@ -368,9 +458,42 @@ export function createSwitcher(
     );
   }
 
-  // Replaces the login with `cookies` and makes `nextId` the active account.
-  // `pending` is written first, so an interrupted switch can be undone later.
-  async function swapLogin(cookies, nextId, showPages) {
+  // Puts the saved login of `next` into Chrome, or none. A late answer to a request
+  // of the account before can still bring back that account's login, so the website
+  // is asked whose login it is, before any page or the Muse extension can touch it.
+  async function putLogin(state, next, leaving, pending) {
+    const wanted = next ? unexpired(next.cookies) : [];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await replaceCookies(wanted);
+      if (!next) return { ended: false };
+      const login = await readLogin();
+      const replaced = !sameSession(login.cookies, wanted);
+      const isLeaving = Boolean(leaving) && login.viewerId === leaving.viewerId;
+      const isOther = next.viewerId ? login.viewerId !== next.viewerId : replaced && isLeaving;
+      if (!login.viewerId || !isOther) {
+        if (login.viewerId) Object.assign(next, { viewerId: login.viewerId, cookies: login.cookies });
+        return login;
+      }
+      if (!replaced) {
+        throw new SwitchError(
+          `The login saved as “${next.name}” belongs to another account. ` +
+            `Click “Add another account” and sign in to “${next.name}” again.`,
+        );
+      }
+      if (isLeaving) {
+        // It is the newest login of that account.
+        leaving.cookies = login.cookies;
+        pending.before = login.cookies;
+        await patch({ accounts: state.accounts, pending });
+      }
+    }
+    throw new Error('another login kept coming back');
+  }
+
+  // Replaces the login with the saved one of `nextId`, or with none, and makes that
+  // the active account. `pending` is written first, so an interrupted switch can be
+  // undone later.
+  async function swapLogin(nextId, showPages) {
     const muse = await getMuse();
     const restartMuse = Boolean(muse?.enabled);
     if (restartMuse && !muse.mayDisable) {
@@ -380,36 +503,46 @@ export function createSwitcher(
     let refresh = reloadPages;
     await stopPages();
     try {
+      // Checked again, because a sign-in may have finished until the pages stopped.
       const state = await load();
-      const before = await readCookies();
+      const { signedIn } = await requireSavedLogin(state);
+      if (signedIn && state.activeId === nextId) return {};
       const leaving = activeOf(state);
-      if (leaving && isSignedIn(before)) leaving.cookies = before;
+      const before = await readCookies();
+      if (signedIn ? !sameSession(leaving.cookies, before) : isSignedIn(before)) {
+        throw new SwitchError('The login on muse.ai just changed. Nothing was changed here. Try again.');
+      }
+      if (signedIn) leaving.cookies = before;
       const leavingId = leaving?.viewerId ?? null;
       const pending = { before, restartMuse, done: false };
       await patch({ accounts: state.accounts, pending });
 
+      let login;
       try {
         if (restartMuse) await api.management.setEnabled(museId, false);
-        await replaceCookies(cookies);
+        // The side panel could still renew the login until now.
+        const latest = await readCookies();
+        if (!sameSession(latest, before)) {
+          pending.before = latest;
+          throw new SwitchError('The login on muse.ai just changed. Try again.');
+        }
+        const next = state.accounts.find((account) => account.id === nextId);
+        login = await putLogin(state, next, leaving, pending);
+        await patch({
+          accounts: state.accounts,
+          activeId: nextId,
+          expected: login.ended ? { id: nextId, until: Date.now() + EXPECT_LOGIN_MS } : null,
+          pageStorageDue: true,
+          pending: { restartMuse, done: true, leavingId },
+        });
       } catch (error) {
         console.error('[account-switcher] switch failed', error);
-        throw new SwitchError(`Couldn’t switch. ${await undo(pending)}`);
+        const reason = error instanceof SwitchError ? error.message : 'Couldn’t switch.';
+        throw new SwitchError(`${reason} ${await undo(pending)}`);
       }
 
-      // Asked before any page or the Muse extension can touch the new login.
-      const next = state.accounts.find((account) => account.id === nextId);
-      const login = next ? await readLogin() : { ended: false };
-      if (login.viewerId) Object.assign(next, { viewerId: login.viewerId, cookies: login.cookies });
-
-      await patch({
-        accounts: state.accounts,
-        activeId: nextId,
-        expected: login.ended ? { id: nextId, until: Date.now() + EXPECT_LOGIN_MS } : null,
-        pageStorageDue: true,
-        pending: { restartMuse, done: true, leavingId },
-      });
       refresh = () => showPages(leavingId);
-      await syncPageStorage(await liveTabs());
+      await finishPageStorage(restartMuse && nextId);
       await finish({ restartMuse });
       return login.ended ? { ended: true } : {};
     } finally {
@@ -451,11 +584,14 @@ export function createSwitcher(
       const state = await load();
       if (!agreed(state)) return { needsConsent: true, lastError: state.lastError };
       const current = await recognize(state);
+      const signedIn = isSignedIn(await readCookies());
+      // The first tab only, because the popup is waiting.
+      if (signedIn) await refreshPageStorage((await liveTabs()).slice(0, 1));
       const muse = await getMuse();
       return {
         accounts: state.accounts.map(({ id, name, viewerId }) => ({ id, name, identified: Boolean(viewerId) })),
         activeId: current?.id ?? null,
-        signedIn: isSignedIn(await readCookies()),
+        signedIn,
         muse: muse ? (muse.enabled ? 'enabled' : 'disabled') : 'missing',
         lastError: state.lastError,
       };
@@ -467,13 +603,12 @@ export function createSwitcher(
       if (!target) throw new SwitchError('That account no longer exists.');
       const { signedIn } = await requireSavedLogin(state);
       if (signedIn && state.activeId === id) return {};
-      const cookies = unexpired(target.cookies);
-      if (!isSignedIn(cookies)) {
+      if (!isSignedIn(unexpired(target.cookies))) {
         throw new SwitchError(
           `The saved login for “${target.name}” has expired. Sign in and save it again. Nothing was changed.`,
         );
       }
-      return swapLogin(cookies, id, showNewAccount);
+      return swapLogin(id, showNewAccount);
     },
 
     // Clears the login in this browser only. Signing out on the website would
@@ -481,8 +616,16 @@ export function createSwitcher(
     async addAnother() {
       const state = await load();
       const { signedIn } = await requireSavedLogin(state);
-      if (signedIn) await swapLogin([], null, openSignIn);
-      else await openSignIn();
+      if (signedIn) {
+        await swapLogin(null, openSignIn);
+        return {};
+      }
+      // Already signed out. The next login is not one that a switch waits for, and
+      // the page data of the account before is put away.
+      const pageStorageDue = state.pageStorageDue || Boolean(state.pageStorageOwner);
+      await patch({ activeId: null, expected: null, pageStorageDue });
+      await syncPageStorage(await liveTabs());
+      await openSignIn();
       return {};
     },
 
@@ -491,7 +634,7 @@ export function createSwitcher(
       if (!trimmed) throw new SwitchError('Enter a name for this account.');
       const { cookies, viewerId } = await readLogin();
       if (!isSignedIn(cookies)) {
-        throw new SwitchError('You’re not signed in to muse.ai. Sign in in a regular tab first.');
+        throw new SwitchError('You’re not signed in to muse.ai. Sign in first.');
       }
       const state = await load();
       const same = state.accounts.find(
@@ -507,16 +650,16 @@ export function createSwitcher(
         account = { id: crypto.randomUUID(), name: trimmed, pageStorage: {} };
         state.accounts.push(account);
       }
+      // The name now stands for someone else, whose page data this isn't.
+      if (viewerId && account.viewerId && account.viewerId !== viewerId) account.pageStorage = {};
       account.viewerId = viewerId ?? (account === same ? account.viewerId : null);
       account.cookies = cookies;
       account.savedAt = Date.now();
-      await patch({
-        accounts: state.accounts,
-        activeId: account.id,
-        expected: null,
-        pageStorageOwner: account.id,
-        pageStorageDue: false,
-      });
+      claimPageStorage(state, account);
+      const { accounts, pageStorageOwner, pageStorageDue, removedViewerId } = state;
+      const activeId = account.id;
+      await patch({ accounts, activeId, expected: null, pageStorageOwner, pageStorageDue, removedViewerId });
+      await refreshPageStorage(await liveTabs());
       return {};
     },
 
@@ -530,10 +673,14 @@ export function createSwitcher(
 
     async remove({ id }) {
       const state = await load();
+      const removed = state.accounts.find((account) => account.id === id);
+      // `pageStorageOwner` stays, so that no other account gets the page data that is
+      // still in the pages. The same account gets it back when it is saved again.
+      if (removed && state.pageStorageOwner === id) state.removedViewerId = removed.viewerId ?? null;
       await patch({
         accounts: state.accounts.filter((account) => account.id !== id),
         activeId: state.activeId === id ? null : state.activeId,
-        pageStorageOwner: state.pageStorageOwner === id ? null : state.pageStorageOwner,
+        removedViewerId: state.removedViewerId,
       });
       return {};
     },
@@ -571,17 +718,20 @@ export function createSwitcher(
     recover() {
       return exclusive(async () => {
         let pending;
+        let activeId;
         try {
           await vault.sealAll();
-          ({ pending } = await load());
+          ({ pending, activeId } = await load());
         } catch (error) {
           await report(error.message);
           return;
         }
         if (!pending) return;
         try {
-          if (pending.done) await finish(pending);
-          else await report(`The last switch was interrupted. ${await undo(pending)}`);
+          if (pending.done) {
+            await finishPageStorage(pending.restartMuse && activeId);
+            await finish(pending);
+          } else await report(`The last switch was interrupted. ${await undo(pending)}`);
         } catch (error) {
           await report(error.message);
         }
@@ -596,28 +746,43 @@ export function createSwitcher(
       if (cookie.name !== SESSION_COOKIE || !isMuseHost(cookie.domain)) return;
       if (removed && cause === 'overwrite') return; // the new value has its own event
       await exclusive(async () => {
-        // muse.ai renews a login by deleting the cookie and setting a new one in
-        // the same response, so only a login that stays gone is a sign-out.
-        if (removed) await new Promise((resolve) => setTimeout(resolve, signOutMs));
         const state = await load();
         if (!agreed(state)) return;
         const active = activeOf(state);
-        if (!active && !expectedOf(state)) return;
-        const current = await readCookies();
-        if (active && sameSession(active.cookies, current)) return;
+        const isKnown = async () => {
+          const current = await readCookies();
+          if (active) return sameSession(active.cookies, current);
+          return !isSignedIn(current) || sessionOf(current) === lookedUp;
+        };
+        if (await isKnown()) return;
+        // muse.ai renews a login by deleting the cookie and setting a new one in
+        // the same response, so only a login that stays gone is a sign-out.
+        if (removed) {
+          await new Promise((resolve) => setTimeout(resolve, signOutMs));
+          if (await isKnown()) return;
+        }
         // Signed out, or signed in as someone who can't be confirmed: no saved
-        // login is changed, and the popup asks which account it is.
+        // login is changed, and the popup asks which account it is. The page is
+        // still busy with the sign-in, so its data is swapped when it loads again.
         if (!(await recognize(state))) await patch({ activeId: null });
       });
     },
 
+    // The muse.ai frame of the hidden page. Nobody else is given page data.
+    onConnect(port) {
+      const { id, origin, tab } = port.sender ?? {};
+      if (id !== api.runtime.id || origin !== ORIGIN || tab || port.name !== 'page-storage') return;
+      onFrame?.(port);
+    },
+
     async onPageLoaded(tab) {
-      if (!tab.url || !tab.url.startsWith(`${ORIGIN}/`)) return;
+      if (!isMainPage(tab)) return;
       await exclusive(async () => {
-        if (!agreed(await load())) return;
-        const swapped = await syncPageStorage([tab]);
-        const { activeId } = await load();
-        if (swapped && activeId) await api.tabs.reload(tab.id);
+        const state = await load();
+        if (!agreed(state)) return;
+        // Asked again, so that work of this account isn't taken for another one's.
+        if (!activeOf(state) && unanswered) await recognize(state);
+        await refreshPageStorage([tab]);
       });
     },
   };

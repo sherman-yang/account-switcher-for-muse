@@ -16,7 +16,7 @@ SO GEHT ES LOS
 2. Wähle „Add another account“ und mach dasselbe mit dem nächsten.
 3. Klicke auf einen Namen, wann immer du wechseln willst.
 
-Ein Wechsel beendet eine Browser-Aufgabe, die in der Seitenleiste noch läuft.
+Bei jedem Wechsel schließt sich die Seitenleiste. Mit Alt+Shift+C öffnest du sie wieder. Eine Browser-Aufgabe, die darin noch läuft, wird beendet.
 
 DATENSCHUTZ
 Gespeicherte Anmeldungen bleiben auf deinem Computer, verschlüsselt mit AES-256. Kein Server, kein Tracking, keine Werbung. Der Schlüssel liegt im selben Chrome-Profil, nutze es also nicht auf einem gemeinsam verwendeten Computer.

@@ -16,7 +16,7 @@ POUR COMMENCER
 2. Choisissez « Add another account » et faites de même avec le suivant.
 3. Cliquez sur un nom dès que vous voulez changer.
 
-Un changement arrête la tâche du navigateur encore en cours dans le panneau latéral.
+Le panneau latéral se ferme à chaque changement. Appuyez sur Alt+Shift+C pour le rouvrir. Une tâche du navigateur encore en cours est arrêtée.
 
 CONFIDENTIALITÉ
 Les connexions enregistrées restent sur votre ordinateur, chiffrées avec AES-256. Pas de serveur, pas de suivi, pas de publicité. La clé se trouve dans le même profil Chrome : évitez donc les ordinateurs partagés.

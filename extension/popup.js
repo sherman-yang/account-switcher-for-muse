@@ -5,6 +5,8 @@ const MUSE_NOTES = {
   missing: 'The Muse extension isn’t installed, so only muse.ai will switch.',
 };
 
+const NO_ANSWER = { ok: false, error: 'The extension didn’t answer. Close this window and open it again.' };
+
 const AVATAR_COLORS = [
   ['#f4c8ab', '#6b3418'],
   ['#f0d59a', '#5c430f'],
@@ -23,7 +25,12 @@ function avatarColors(name) {
   return AVATAR_COLORS[sum % AVATAR_COLORS.length];
 }
 
-const send = (type, details = {}) => chrome.runtime.sendMessage({ type, ...details });
+// The worker always answers, unless it was stopped.
+const send = (type, details = {}) =>
+  chrome.runtime.sendMessage({ type, ...details }).then(
+    (answer) => answer ?? NO_ANSWER,
+    () => NO_ANSWER,
+  );
 
 function setBusy(busy) {
   for (const element of document.querySelectorAll('button, input')) element.disabled = busy;
@@ -157,7 +164,7 @@ function knownName({ name }) {
   return button;
 }
 
-async function render(message) {
+async function render(message, failure) {
   const state = await send('state');
   setBusy(false);
   if (!state.ok) {
@@ -166,8 +173,9 @@ async function render(message) {
     $('error').hidden = false;
     return;
   }
-  $('error').textContent = state.lastError ?? '';
-  $('error').hidden = !state.lastError;
+  const error = state.lastError ?? failure;
+  $('error').textContent = error ?? '';
+  $('error').hidden = !error;
   $('consent').hidden = !state.needsConsent;
   if (state.needsConsent) {
     $('status').textContent = 'One click between your accounts';
@@ -197,7 +205,7 @@ async function run(progress, type, details, done) {
   $('status').textContent = progress;
   $('error').hidden = true;
   const result = await send(type, details);
-  await render(result.ok && done ? (state) => done(state, result) : undefined);
+  await render(result.ok && done ? (state) => done(state, result) : undefined, result.error);
   return result;
 }
 
