@@ -48,7 +48,7 @@ To update, get the latest code and click the refresh button of the extension in 
 
 ### Switch
 
-Click the extension icon, then an account. The muse.ai tabs reload. If you use the Muse extension, press Alt+Shift+C to reopen its side panel.
+Click the extension icon, then an account. The muse.ai tabs open the main chat of that account. If you use the Muse extension, press Alt+Shift+C to reopen its side panel.
 
 ### Good to know
 
@@ -65,15 +65,15 @@ The Muse extension signs in with Chrome's shared muse.ai cookies and caches the 
 1. Identify the current account and make sure that it is saved. If it isn't, stop without changing anything.
 2. Stop the muse.ai pages, update the saved login of the current account and note what is needed to undo the switch.
 3. Turn off the Muse extension, put in the cookies of the new account, check each one and read the account ID.
-4. Swap the page data (localStorage), turn the Muse extension back on and reload the muse.ai tabs. The Muse extension is left alone if it was off or is not installed.
+4. Swap the page data (localStorage), turn the Muse extension back on and open the muse.ai home page in the muse.ai tabs. Spaces and chats belong to one account, so the new account couldn't open the old page. The Muse extension is left alone if it was off or is not installed.
 
-If replacing the cookies fails, the previous account is restored and the reason is shown. If Chrome quits during a switch, the switch is undone at the next start.
+If replacing the cookies fails, the previous account is restored, the tabs stay on their pages and the reason is shown. If Chrome quits during a switch, the switch is undone at the next start.
 
 **Account ID.** muse.ai can replace its login cookie at any time. When the cookie doesn't match a saved login, the extension reads the muse.ai home page once and takes the account ID (`viewerId`) from it. If a saved login has ended and its account has no ID yet, the next login within 2 minutes is linked to that account, unless its ID belongs to another saved account. When an account can't be confirmed, no saved login is changed and the popup asks you.
 
 **Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it.
 
-**Not touched:** the data of SessionShift (entries that start with `__ext_`), logins of other websites and other extensions. A muse.ai tab with its own SessionShift login reloads but keeps its account.
+**Not touched:** the data of SessionShift (entries that start with `__ext_`), logins of other websites and other extensions. A muse.ai tab with its own SessionShift login keeps its account. It reloads the same page, or opens the home page if it shows the account that you switch away from.
 
 ## Privacy and security
 
@@ -98,6 +98,7 @@ If replacing the cookies fails, the previous account is restored and the reason 
   - The sign-in page skips suggested accounts because of its `aymh_complete` parameter. If that stops working, the list appears again, and signing in still works.
 - When a saved login has ended on the server, sign in again. The saved login is then updated.
 - Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
+- A muse.ai tab that Chrome has unloaded keeps its address. If that is a space of another account, it shows "Space isn’t available yet" when you open it.
 - IndexedDB is not switched.
 
 ## Development

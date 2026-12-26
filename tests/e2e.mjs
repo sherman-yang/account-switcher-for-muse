@@ -465,6 +465,22 @@ async function main() {
       await popup.eval(`chrome.tabs.query({ url: 'https://muse.ai/second' }).then((tabs) => Promise.all(tabs.map((tab) => chrome.tabs.remove(tab.id))))`);
     });
 
+    const show = async (route) => {
+      await web.call('Page.navigate', { url: `https://muse.ai${route}` });
+      await sleep(300);
+      await until(() => web.eval(`document.readyState === 'complete' && location.pathname === '${route}'`));
+    };
+    const route = () => web.eval('location.pathname');
+
+    await check('leaves a page of the old account for the home page', async () => {
+      await show('/library/artifacts/space-of-A');
+      await choose('B');
+      await until(async () => (await route()) === '/');
+      assert.equal(await webUser(), 'B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+    });
+
     await check('a tab with its own SessionShift login stays on it', async () => {
       const tokenB = [...sessions].findLast(([, user]) => user === 'B')[0];
       const isolated = await open('https://muse.ai/isolated');
@@ -473,7 +489,11 @@ async function main() {
       const isolatedUser = () => isolated.eval(`fetch('/whoami').then((response) => response.json()).then(({ user }) => user)`);
       assert.equal(await isolatedUser(), 'B');
       assert.equal(await webUser(), 'A');
+      await isolated.call('Page.reload');
+      await sleep(500);
       await choose('B');
+      await until(() => isolated.eval(`document.readyState === 'complete'`));
+      assert.equal(await isolated.eval('location.pathname'), '/isolated');
       await choose('A');
       await until(() => isolated.eval(`document.readyState === 'complete'`));
       assert.equal(await webUser(), 'A');
@@ -482,6 +502,7 @@ async function main() {
     });
 
     await check('a failed switch puts the old account back', async () => {
+      await show('/library/artifacts/space-of-A');
       const before = await jar();
       await popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
         accounts.find((account) => account.name === 'B').cookies.push({ name: 'broken', value: 'x', domain: 'other.example', hostOnly: true, path: '/', secure: true, httpOnly: false, sameSite: 'lax' });
@@ -489,6 +510,8 @@ async function main() {
       })`);
       await choose('B');
       assert.match(await text('error'), /Couldn’t switch. Your previous account was restored/);
+      assert.equal(await route(), '/library/artifacts/space-of-A');
+      await show('/');
       assert.deepEqual(await jar(), before);
       assert.equal(await webUser(), 'A');
       assert.equal(await museUser(), 'A');

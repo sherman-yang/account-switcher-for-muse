@@ -70,6 +70,15 @@ function stopLoading() {
   window.stop();
 }
 
+// Runs inside a muse.ai page. Returns the ID of the account that it was loaded for.
+function pageAccount(pattern) {
+  for (const { textContent } of document.scripts) {
+    const match = new RegExp(pattern).exec(textContent);
+    if (match) return match[1];
+  }
+  return null;
+}
+
 // Runs inside a muse.ai page.
 function forgetSuggestions(key) {
   sessionStorage.removeItem(key);
@@ -262,6 +271,23 @@ export function createSwitcher(
     for (const tab of await liveTabs()) await api.tabs.reload(tab.id).catch(() => {});
   }
 
+  // Shows the new account in every tab. Spaces and chats belong to one account, so
+  // a tab that shows one goes to the home page. A tab with a SessionShift login of
+  // another account stays where it is.
+  async function showNewAccount(leavingId) {
+    await Promise.all(
+      (await liveTabs()).map(async (tab) => {
+        let home = new URL(tab.url).origin === ORIGIN && tab.url !== `${ORIGIN}/`;
+        if (home && leavingId) {
+          const shown = await runInTab(tab.id, pageAccount, [VIEWER_ID.source]);
+          home = !shown || shown === leavingId;
+        }
+        const show = home ? api.tabs.update(tab.id, { url: `${ORIGIN}/` }) : api.tabs.reload(tab.id);
+        await show.catch(() => {});
+      }),
+    );
+  }
+
   // Opens the sign-in page in one tab only. Every sign-in page that loads takes
   // over the sign-in cookies, and the ones before it report an expired session.
   async function openSignIn() {
@@ -335,7 +361,7 @@ export function createSwitcher(
 
   // Replaces the login with `cookies` and makes `nextId` the active account.
   // `pending` is written first, so an interrupted switch can be undone later.
-  async function swapLogin(cookies, nextId, showPages = reloadPages) {
+  async function swapLogin(cookies, nextId, showPages) {
     const muse = await getMuse();
     const restartMuse = Boolean(muse?.enabled);
     if (restartMuse && !muse.mayDisable) {
@@ -349,6 +375,7 @@ export function createSwitcher(
       const before = await readCookies();
       const leaving = activeOf(state);
       if (leaving && isSignedIn(before)) leaving.cookies = before;
+      const leavingId = leaving?.viewerId ?? null;
       const pending = { before, restartMuse, done: false };
       await patch({ accounts: state.accounts, pending });
 
@@ -370,9 +397,9 @@ export function createSwitcher(
         activeId: nextId,
         expected: login.ended ? { id: nextId, until: Date.now() + EXPECT_LOGIN_MS } : null,
         pageStorageDue: true,
-        pending: { restartMuse, done: true },
+        pending: { restartMuse, done: true, leavingId },
       });
-      refresh = showPages;
+      refresh = () => showPages(leavingId);
       await syncPageStorage(await liveTabs());
       await finish({ restartMuse });
       return login.ended ? { ended: true } : {};
@@ -431,7 +458,7 @@ export function createSwitcher(
           `The saved login for “${target.name}” has expired. Sign in and save it again. Nothing was changed.`,
         );
       }
-      return swapLogin(cookies, id);
+      return swapLogin(cookies, id, showNewAccount);
     },
 
     // Clears the login in this browser only. Signing out on the website would
@@ -523,7 +550,8 @@ export function createSwitcher(
         } catch (error) {
           await report(error.message);
         }
-        await reloadPages();
+        if (pending.done) await showNewAccount(pending.leavingId);
+        else await reloadPages();
       });
     },
 
