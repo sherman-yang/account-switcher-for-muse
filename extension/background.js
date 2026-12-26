@@ -1,6 +1,12 @@
 import { createSwitcher } from './switcher.js';
 
 const switcher = createSwitcher(chrome);
+const POPUP_URL = chrome.runtime.getURL('popup.html');
+
+// Saved logins are for this worker and the popup, never for code inside a web page.
+chrome.storage.local
+  .setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+  .catch((error) => console.error('[account-switcher] could not restrict the storage', error));
 
 // Listeners must be registered synchronously so that Chrome can wake this worker for them.
 chrome.cookies.onChanged.addListener((change) => {
@@ -12,7 +18,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (sender.id !== chrome.runtime.id) return false;
+  if (sender.id !== chrome.runtime.id || sender.url !== POPUP_URL) return false;
   switcher.handle(message).then(sendResponse);
   return true;
 });

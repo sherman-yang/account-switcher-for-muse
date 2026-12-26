@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Muse Switcher",
-  "version": "1.3.0",
+  "name": "Account Switcher for Muse",
+  "version": "1.3.1",
   "description": "Switch the account used by muse.ai and the Muse extension in one click. Unofficial. Logins stay on this computer.",
   "icons": {
     "16": "icons/16.png",
@@ -26,7 +26,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Muse Switcher",
+    "default_title": "Account Switcher for Muse",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

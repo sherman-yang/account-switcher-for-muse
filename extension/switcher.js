@@ -15,6 +15,7 @@ const SESSION_COOKIE = 'hatch_sess';
 const SESSIONSHIFT_PREFIX = '__ext_';
 const SCRIPT_TIMEOUT_MS = 2000;
 const PAGE_TIMEOUT_MS = 5000;
+const EXPECT_LOGIN_MS = 2 * 60 * 1000;
 // With this marker the sign-in page shows its form at once. Without it, the page
 // first asks Facebook, Instagram and Meta which accounts to suggest.
 const SIGN_IN_URL = `${ORIGIN}/?aymh_complete=1`;
@@ -25,7 +26,7 @@ const VIEWER_ID = /viewerId\\*"\s*:\s*\\*"(\d+)/g;
 const EMPTY_STATE = {
   accounts: [], // [{ id, name, viewerId, cookies, pageStorage, savedAt }]
   activeId: null, // the saved account that Chrome is signed in to, if known
-  expectedId: null, // the account last switched to, if its saved login had ended
+  expected: null, // { id, until }: the account just switched to, if its saved login had ended
   pageStorageOwner: null, // the account that muse.ai's localStorage belongs to
   pageStorageDue: false, // localStorage still has to be swapped to activeId
   pending: null, // journal of a running switch, see swapLogin
@@ -110,6 +111,10 @@ export function createSwitcher(
   const load = () => api.storage.local.get(EMPTY_STATE);
   const patch = (changes) => api.storage.local.set(changes);
   const activeOf = (state) => state.accounts.find((account) => account.id === state.activeId);
+  const expectedOf = ({ accounts, expected }) =>
+    expected && Date.now() < expected.until
+      ? accounts.find((account) => account.id === expected.id && !account.viewerId)
+      : undefined;
 
   // ---- cookies -------------------------------------------------------------
 
@@ -193,9 +198,9 @@ export function createSwitcher(
       if (state.activeId !== account.id) {
         Object.assign(state, { activeId: account.id, pageStorageOwner: account.id, pageStorageDue: false });
       }
-      if (account.viewerId) state.expectedId = null;
-      const { accounts, activeId, expectedId, pageStorageOwner, pageStorageDue } = state;
-      await patch({ accounts, activeId, expectedId, pageStorageOwner, pageStorageDue });
+      if (account.viewerId) state.expected = null;
+      const { accounts, activeId, expected, pageStorageOwner, pageStorageDue } = state;
+      await patch({ accounts, activeId, expected, pageStorageOwner, pageStorageDue });
       return account;
     };
     const active = activeOf(state);
@@ -214,12 +219,9 @@ export function createSwitcher(
     const matches = state.accounts.filter((account) => account.viewerId === viewerId);
     if (matches.length === 0) {
       // Not a known ID. After a switch to an account whose saved login had ended,
-      // the next login is that account's, unless its ID says otherwise.
-      const expected = state.accounts.find((account) => account.id === state.expectedId && !account.viewerId);
-      if (!expected) {
-        if (active?.viewerId) await patch({ activeId: null });
-        return null;
-      }
+      // the website soon signs in again. That login is taken for this account's.
+      const expected = expectedOf(state);
+      if (!expected) return null;
       expected.viewerId = viewerId;
       matches.push(expected);
     }
@@ -354,7 +356,7 @@ export function createSwitcher(
         if (restartMuse) await api.management.setEnabled(museId, false);
         await replaceCookies(cookies);
       } catch (error) {
-        console.error('[muse-switcher] switch failed', error);
+        console.error('[account-switcher] switch failed', error);
         throw new SwitchError(`Couldn’t switch. ${await undo(pending)}`);
       }
 
@@ -366,7 +368,7 @@ export function createSwitcher(
       await patch({
         accounts: state.accounts,
         activeId: nextId,
-        expectedId: login.ended ? nextId : null,
+        expected: login.ended ? { id: nextId, until: Date.now() + EXPECT_LOGIN_MS } : null,
         pageStorageDue: true,
         pending: { restartMuse, done: true },
       });
@@ -383,7 +385,7 @@ export function createSwitcher(
     try {
       if (restartMuse) await api.management.setEnabled(museId, true);
     } catch (error) {
-      console.error('[muse-switcher] could not enable Muse', error);
+      console.error('[account-switcher] could not enable Muse', error);
       throw new SwitchError(
         'The account was switched, but Muse couldn’t be turned back on. Turn it on in chrome://extensions.',
       );
@@ -469,7 +471,7 @@ export function createSwitcher(
       await patch({
         accounts: state.accounts,
         activeId: account.id,
-        expectedId: null,
+        expected: null,
         pageStorageOwner: account.id,
         pageStorageDue: false,
       });
@@ -503,7 +505,7 @@ export function createSwitcher(
           await report(null);
           return { ok: true, ...(await action(message)) };
         } catch (error) {
-          if (!(error instanceof SwitchError)) console.error('[muse-switcher]', error);
+          if (!(error instanceof SwitchError)) console.error('[account-switcher]', error);
           const text = error instanceof SwitchError ? error.message : `Something went wrong: ${error.message}`;
           await report(text);
           return { ok: false, error: text };
@@ -536,18 +538,12 @@ export function createSwitcher(
         if (removed) await new Promise((resolve) => setTimeout(resolve, signOutMs));
         const state = await load();
         const active = activeOf(state);
-        if (!active && !state.expectedId) return;
+        if (!active && !expectedOf(state)) return;
         const current = await readCookies();
         if (active && sameSession(active.cookies, current)) return;
-        if (!isSignedIn(current)) {
-          // Signed out: whoever signs in next is not known to be this account.
-          await patch({ activeId: null });
-        } else if (!(await recognize(state)) && active && !active.viewerId) {
-          // The website can't tell who it is, and never could for this account:
-          // take it for a renewed login of the same account.
-          active.cookies = current;
-          await patch({ accounts: state.accounts });
-        }
+        // Signed out, or signed in as someone who can't be confirmed: no saved
+        // login is changed, and the popup asks which account it is.
+        if (!(await recognize(state))) await patch({ activeId: null });
       });
     },
 

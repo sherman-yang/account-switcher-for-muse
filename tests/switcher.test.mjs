@@ -314,7 +314,7 @@ test('learns the account ID during the switch itself', async () => {
   for (const account of chrome.store.accounts) delete account.viewerId;
   await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
   assert.equal(chrome.store.accounts.find((account) => account.name === 'A').viewerId, '65');
-  assert.equal(chrome.store.expectedId, null);
+  assert.equal(chrome.store.expected, null);
 });
 
 test('links the next login to an account whose saved login had ended', async () => {
@@ -337,5 +337,41 @@ test('does not link a login after a switch that could not reach the website', as
   for (const account of chrome.store.accounts) delete account.viewerId;
   chrome.offline = true;
   await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
-  assert.equal(chrome.store.expectedId, null);
+  assert.equal(chrome.store.expected, null);
+});
+
+test('does not link a login that comes long after the switch', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  for (const account of chrome.store.accounts) delete account.viewerId;
+  chrome.ended = ['session-A'];
+  await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  chrome.store.expected.until = Date.now() - 1;
+  chrome.jar = [];
+  await switcher.onCookieChanged({ cookie: cookie('hatch_sess', ''), removed: true, cause: 'explicit' });
+  const saved = structuredClone(chrome.store.accounts);
+  chrome.jar = login('C');
+  await switcher.onCookieChanged({ cookie: cookie('hatch_sess', 'session-C'), removed: false, cause: 'explicit' });
+  assert.equal((await switcher.handle({ type: 'state' })).activeId, null);
+  assert.deepEqual(chrome.store.accounts, saved);
+});
+
+test('keeps the saved login when the new one cannot be confirmed', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  for (const account of chrome.store.accounts) delete account.viewerId;
+  const saved = structuredClone(chrome.store.accounts);
+  chrome.offline = true;
+  chrome.jar = login('C');
+  await switcher.onCookieChanged({ cookie: cookie('hatch_sess', 'session-C'), removed: false, cause: 'explicit' });
+  assert.deepEqual(chrome.store.accounts, saved);
+  assert.equal(chrome.store.activeId, null);
+});
+
+test('recognizes the account again once the website can be reached', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  chrome.offline = true;
+  chrome.jar = login('B2');
+  await switcher.onCookieChanged({ cookie: cookie('hatch_sess', 'session-B2'), removed: false, cause: 'explicit' });
+  assert.equal((await switcher.handle({ type: 'state' })).activeId, null);
+  chrome.offline = false;
+  assert.equal((await switcher.handle({ type: 'state' })).activeId, idOf(chrome, 'B'));
 });

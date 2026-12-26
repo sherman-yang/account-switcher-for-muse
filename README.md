@@ -1,86 +1,141 @@
-# Muse Switcher
+# Account Switcher for Muse
 
-Chrome 插件：点一次账号名，muse.ai 普通标签页和 Muse 插件（Muse from Meta）一起换到这个账号。没有安装 Muse 插件时，只切换网页。
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## 安装
+**English** | [简体中文](README.zh-CN.md)
 
-1. 打开 `chrome://extensions`，开启右上角的"开发者模式"。
-2. 点"加载已解压的扩展程序"，选择本项目里的 `extension` 文件夹。
-3. 把 "Muse Switcher" 固定到工具栏。
+A Chrome extension that switches between your [muse.ai](https://muse.ai) accounts in one click. The website and the Muse extension (Muse from Meta) change to the same account together.
 
-修改代码后，在 `chrome://extensions` 里点这个插件的刷新按钮。
+> Unofficial. This project is not affiliated with, endorsed by or sponsored by Meta.
 
-## 第一次使用
+<img src="assets/screenshot.png" alt="The popup with three saved accounts" width="320">
 
-1. 打开 muse.ai。如果这个标签页用了 SessionShift，先在 SessionShift 里点 "Reset to default"。
-2. 登录第一个账号，点插件图标，输入名称，点 "Save account"。
-3. 点 "Add another account"，在打开的登录页登录第二个账号，再保存。更多账号重复这一步。
+## Features
 
-## 切换
+- **One click:** switches all normal muse.ai tabs and the Muse extension together.
+- **Works without the Muse extension:** it then switches only the website.
+- **Recognizes accounts by ID:** a login that muse.ai renews stays linked to its account.
+- **Safe switching:** if a switch fails or is cut off, your previous account is put back.
+- **Separate page data:** each account keeps its own muse.ai page data.
+- **Local only:** saved logins stay on your computer. There is no server and no tracking.
 
-点插件图标，再点账号名。muse.ai 标签页会自动刷新，如果用 Muse 插件，再按 Alt+Shift+C 重新打开侧边栏。
+## Requirements
 
-- 切换会中断 Muse 正在 Chrome 里执行的任务。
-- 登录别的账号请用 "Add another account"。不要在网站上点退出，那可能让已保存的登录失效。
-- 登录期间不要再打开别的 muse.ai 页面，否则登录页可能提示 "Your login session expired"，需要刷新后重试。
-- 如果显示 "This account isn’t saved yet"，先看 muse.ai 网页上是哪个账号，再在 "Which account is this?" 下面点它的名称。选错会覆盖那个账号保存的登录。都不是，就起个新名称保存。
-- 图标上出现红色 `!` 表示上一次操作失败，点开可以看到原因。
+- Chrome 137 or later
+- The Muse extension is optional
 
-## 工作方式
+## Installation
 
-Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并把结果缓存在 `chrome.storage.session` 里。所以切换分两步：替换这些 cookie，再把 Muse 插件关闭后重新启用，清掉缓存。
+1. Download this repository, or clone it:
 
-muse.ai 随时会更换登录 cookie，所以插件用账号 ID 识别账号：cookie 与保存的不一致时，读取一次 muse.ai 首页，从中取出当前账号的 ID（`viewerId`），找到对应的账号并更新它保存的登录。账号 ID 在保存和切换时记下。
+   ```bash
+   git clone https://github.com/sherman-yang/account-switcher-for-muse.git
+   ```
 
-如果切换后发现保存的登录已经失效，而插件还没有这个账号的 ID，就把下一次登录对应到这个账号；如果 ID 属于另一个已保存的账号，则以 ID 为准。
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `extension` folder.
+4. Pin the extension to the toolbar.
 
-点 "Add another account" 时，只在一个标签页打开登录页，其他 muse.ai 标签页会被卸载，点开时再重新加载。登录页会跳过建议账号列表；那份列表由 Muse 根据 Facebook、Instagram 和 Meta 的登录生成，插件不会改动它。
+To update, get the latest code and click the refresh button of the extension in `chrome://extensions`. Don't remove the extension and don't move or rename its folder, because that deletes your saved accounts.
 
-一次切换的顺序：
+## Usage
 
-1. 识别当前登录的账号，确认它已经保存。没有保存就停止，不做任何改动。
-2. 停止 muse.ai 页面的加载，更新当前账号保存的登录，并记下恢复所需的信息。
-3. 关闭 Muse 插件，换成目标账号的 cookie，逐个核对，再读取账号 ID。
-4. 换上目标账号自己的页面数据（localStorage），重新启用 Muse 插件（原本就停用或没有安装时跳过），刷新 muse.ai 标签页。
+### Add your accounts
 
-第 3 步更换 cookie 出错时会恢复原账号并显示原因。如果切换途中 Chrome 退出，下次启动时会自动恢复。
+1. Sign in to muse.ai in a normal tab. If you use SessionShift, click "Reset to default" in that tab first.
+2. Click the extension icon, enter a name and click **Save account**.
+3. Click **Add another account**, sign in to the next account on the page that opens, and save it too.
 
-不会改动：SessionShift 的数据（`__ext_` 开头的条目）、其他网站的登录、Claude 和 Codex 插件。用 SessionShift 单独登录的 muse.ai 标签页会刷新，但账号不变。
+### Switch
 
-## 登录信息
+Click the extension icon, then an account. The muse.ai tabs reload. If you use the Muse extension, press Alt+Shift+C to reopen its side panel.
 
-保存的登录在本机的 `chrome.storage.local` 里，没有加密。能读取这个 Chrome 配置文件夹的人或程序，就能使用这些登录。重启 Chrome 或更新插件不会丢失它们；移除插件，或者移动、重命名 `extension` 所在的文件夹，会丢失。插件只向 muse.ai 发送请求：读取首页，确认当前是哪个账号。
+### Good to know
 
-| 权限 | 用途 |
+- Switching stops any task that Muse is running in Chrome.
+- Don't sign out on the website, because that can end the saved login. Use **Add another account** instead.
+- Don't open other muse.ai pages while you sign in. The sign-in page may otherwise report "Your login session expired" and need a refresh.
+- If you see "This account isn’t saved yet", check which account muse.ai shows, then click its name under "Which account is this?". A wrong choice replaces the saved login of that account. If it is none of them, save it under a new name.
+- A red `!` on the icon means that the last action failed. Open the popup to see why.
+
+## How it works
+
+The Muse extension signs in with Chrome's shared muse.ai cookies and caches the result. A switch therefore replaces those cookies and then restarts the Muse extension:
+
+1. Identify the current account and make sure that it is saved. If it isn't, stop without changing anything.
+2. Stop the muse.ai pages, update the saved login of the current account and note what is needed to undo the switch.
+3. Turn off the Muse extension, put in the cookies of the new account, check each one and read the account ID.
+4. Swap the page data (localStorage), turn the Muse extension back on and reload the muse.ai tabs. The Muse extension is left alone if it was off or is not installed.
+
+If replacing the cookies fails, the previous account is restored and the reason is shown. If Chrome quits during a switch, the switch is undone at the next start.
+
+**Account ID.** muse.ai can replace its login cookie at any time. When the cookie doesn't match a saved login, the extension reads the muse.ai home page once and takes the account ID (`viewerId`) from it. If a saved login has ended and its account has no ID yet, the next login within 2 minutes is linked to that account, unless its ID belongs to another saved account. When an account can't be confirmed, no saved login is changed and the popup asks you.
+
+**Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it.
+
+**Not touched:** the data of SessionShift (entries that start with `__ext_`), logins of other websites and other extensions. A muse.ai tab with its own SessionShift login reloads but keeps its account.
+
+## Privacy and security
+
+- **What is saved:** the names you enter, account IDs, muse.ai cookies and muse.ai page data.
+- **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
+- **Not encrypted:** a person or program that can read your Chrome profile folder can use the saved logins. Don't use this extension on a shared computer.
+- **Who can read it in Chrome:** only the background worker and the popup of this extension, not scripts inside web pages.
+- **Network:** the extension sends requests only to muse.ai, to read the home page and find out which account is signed in.
+
+| Permission | Used for |
 | --- | --- |
-| `cookies`、`*://*.muse.ai/*` | 读取和替换 muse.ai 的登录，确认当前账号 |
-| `management` | 重启 Muse 插件 |
-| `scripting` | 在 muse.ai 页面里更换页面数据 |
-| `storage`、`unlimitedStorage` | 在本机保存账号 |
+| `cookies`, `*://*.muse.ai/*` | Read and replace the muse.ai login, identify the account |
+| `management` | Restart the Muse extension |
+| `scripting` | Swap the page data inside muse.ai pages |
+| `storage`, `unlimitedStorage` | Save the accounts on your computer |
 
-## 限制
+## Limitations
 
-- 登录 cookie 的名称是 `hatch_sess`。如果 Muse 改了名称，插件会提示 "Not signed in to muse.ai"，不会保存错误的内容。
-- 登录在服务器端失效时，切换后会看到登录页。重新登录即可，插件会按账号 ID 更新；认不出来时，再选择账号名称。
-- 如果 Muse 改了首页，读不到账号 ID，插件就只能靠 cookie 识别账号，可能需要重新选择账号名称。
-- 跳过建议账号列表依靠登录页的 `aymh_complete` 参数。如果 Muse 不再支持它，列表会重新出现，不影响登录。
-- 在另一个窗口最前面的 muse.ai 标签页无法卸载，只会刷新，可能让登录页过期。登录前最好关掉它。
-- IndexedDB 不会随账号切换。
+- The extension relies on details of muse.ai that are not documented and can change at any time:
+  - The login cookie is called `hatch_sess`. If that changes, the popup shows "Not signed in to muse.ai" and nothing wrong is saved.
+  - If the account ID can't be read from the home page, you have to choose the account name again each time the cookie changes.
+  - The sign-in page skips suggested accounts because of its `aymh_complete` parameter. If that stops working, the list appears again, and signing in still works.
+- When a saved login has ended on the server, sign in again. The saved login is then updated.
+- Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
+- IndexedDB is not switched.
 
-## 测试
+## Development
 
-需要 Node.js 22 或更新版本。
+The extension is plain JavaScript without a build step.
+
+| Path | Content |
+| --- | --- |
+| `extension/` | The extension: background worker, switching logic and popup |
+| `tests/` | Logic tests and end-to-end checks |
+| `assets/` | Source of the icon and the screenshot |
+
+The tests need Node.js 22 or later. The end-to-end checks also need `openssl` and Chrome for Testing. They use the browser that Playwright has downloaded (`npx playwright install chromium`), or the one in `CHROME=/path/to/browser`. They run with a temporary profile and a local stand-in for muse.ai, so your own accounts are not used.
+
+Logic and failure cases:
 
 ```bash
 node --test tests/switcher.test.mjs
 ```
 
+End-to-end checks:
+
 ```bash
 node tests/e2e.mjs
 ```
+
+End-to-end checks without the Muse extension:
 
 ```bash
 node tests/e2e.mjs --without-muse
 ```
 
-第一个测试逻辑和故障处理。第二个在 Chrome for Testing 里用临时配置和本地模拟的 muse.ai 实际切换，默认使用 Playwright 已下载的浏览器，也可以用 `CHROME=路径` 指定。第三个是没有安装 Muse 插件时的同一组检查。
+## Contributing
+
+Issues and pull requests are welcome. Please run the tests before you open a pull request, and never include cookies or other login data in an issue.
+
+## License
+
+Released under the [MIT License](LICENSE).
+
+Muse, Meta, Facebook and Instagram are trademarks of Meta. They are used here only to describe what the extension works with.

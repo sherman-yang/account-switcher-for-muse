@@ -1,0 +1,141 @@
+# Account Switcher for Muse
+
+[![许可证：MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[English](README.md) | **简体中文**
+
+一个 Chrome 插件，点一下就能在你的多个 [muse.ai](https://muse.ai) 账号之间切换。网页和 Muse 插件（Muse from Meta）会一起换到同一个账号。
+
+> 非官方项目，与 Meta 没有关联，也未获得 Meta 的认可或赞助。
+
+<img src="assets/screenshot.png" alt="弹窗中有三个已保存的账号" width="320">
+
+## 功能
+
+- **一键切换：** 所有普通 muse.ai 标签页和 Muse 插件一起切换。
+- **没装 Muse 插件也能用：** 这时只切换网页。
+- **按 ID 识别账号：** muse.ai 更新登录后，仍能对应到原来的账号。
+- **安全切换：** 切换失败或中断时，会恢复到原来的账号。
+- **页面数据分开：** 每个账号保留自己的 muse.ai 页面数据。
+- **只在本机：** 保存的登录只留在你的电脑上。没有服务器，也没有跟踪。
+
+## 环境要求
+
+- Chrome 137 或更新版本
+- Muse 插件可装可不装
+
+## 安装
+
+1. 下载本仓库，或者克隆：
+
+   ```bash
+   git clone https://github.com/sherman-yang/account-switcher-for-muse.git
+   ```
+
+2. 打开 `chrome://extensions`，开启**开发者模式**。
+3. 点**加载已解压的扩展程序**，选择 `extension` 文件夹。
+4. 把插件固定到工具栏。
+
+更新时，先获取最新代码，再到 `chrome://extensions` 里点这个插件的刷新按钮。不要移除插件，也不要移动或重命名它的文件夹，否则已保存的账号会被删除。
+
+## 使用
+
+### 添加账号
+
+1. 在普通标签页里登录 muse.ai。如果你使用 SessionShift，先在这个标签页里点 "Reset to default"。
+2. 点插件图标，输入名称，点 **Save account**。
+3. 点 **Add another account**，在打开的页面上登录下一个账号，同样保存。
+
+### 切换
+
+点插件图标，再点账号。muse.ai 标签页会重新加载。如果你使用 Muse 插件，按 Alt+Shift+C 重新打开它的侧边栏。
+
+### 注意事项
+
+- 切换会中断 Muse 正在 Chrome 里执行的任务。
+- 不要在网站上退出登录，那可能让保存的登录失效。请改用 **Add another account**。
+- 登录时不要打开其他 muse.ai 页面，否则登录页可能提示 "Your login session expired"，需要刷新。
+- 如果看到 "This account isn’t saved yet"，先看 muse.ai 上显示的是哪个账号，再在 "Which account is this?" 下面点它的名称。选错会替换那个账号保存的登录。如果都不是，就用新名称保存。
+- 图标上出现红色 `!` 表示上一次操作失败。打开弹窗可以看到原因。
+
+## 工作原理
+
+Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以切换时要替换这些 cookie，再重启 Muse 插件：
+
+1. 识别当前账号，确认它已经保存。如果没有保存就停止，不做任何改动。
+2. 停止 muse.ai 页面，更新当前账号保存的登录，并记下撤销切换所需的信息。
+3. 关闭 Muse 插件，放入新账号的 cookie，逐个核对，并读取账号 ID。
+4. 更换页面数据（localStorage），重新启用 Muse 插件，重新加载 muse.ai 标签页。如果 Muse 插件原本就停用或没有安装，则不做处理。
+
+如果替换 cookie 失败，会恢复原来的账号并显示原因。如果切换途中 Chrome 退出，下次启动时会撤销这次切换。
+
+**账号 ID。** muse.ai 随时可能更换登录 cookie。当 cookie 与保存的登录不一致时，插件会读取一次 muse.ai 首页，从中取出账号 ID（`viewerId`）。如果保存的登录已失效，而该账号还没有 ID，2 分钟内的下一次登录会对应到这个账号，除非它的 ID 属于另一个已保存的账号。无法确认账号时，不会改动任何保存的登录，而是在弹窗里询问你。
+
+**登录。** Add another account 会在一个标签页里打开登录页，并卸载其他 muse.ai 标签页，等你打开时再加载。登录页会跳过建议账号列表。这份列表由 Muse 根据你的 Facebook、Instagram 和 Meta 登录生成，本插件不会改动它。
+
+**不会改动：** SessionShift 的数据（以 `__ext_` 开头的条目）、其他网站的登录和其他插件。使用独立 SessionShift 登录的 muse.ai 标签页会重新加载，但账号不变。
+
+## 隐私与安全
+
+- **保存什么：** 你输入的名称、账号 ID、muse.ai cookie 和 muse.ai 页面数据。
+- **存在哪里：** 你电脑上的 `chrome.storage.local`。重启和更新插件后仍会保留，移除插件时会删除。
+- **没有加密：** 能读取你的 Chrome 配置文件夹的人或程序，就能使用保存的登录。不要在共用的电脑上使用本插件。
+- **Chrome 里谁能读取：** 只有本插件的后台和弹窗，网页里的脚本不能读取。
+- **网络：** 本插件只向 muse.ai 发送请求，用来读取首页，确认当前登录的是哪个账号。
+
+| 权限 | 用途 |
+| --- | --- |
+| `cookies`、`*://*.muse.ai/*` | 读取和替换 muse.ai 的登录，识别账号 |
+| `management` | 重启 Muse 插件 |
+| `scripting` | 在 muse.ai 页面里更换页面数据 |
+| `storage`、`unlimitedStorage` | 在你的电脑上保存账号 |
+
+## 限制
+
+- 本插件依赖 muse.ai 未公开的细节，这些细节随时可能变化：
+  - 登录 cookie 的名称是 `hatch_sess`。如果名称变了，弹窗会显示 "Not signed in to muse.ai"，不会保存错误的内容。
+  - 如果无法从首页读取账号 ID，每次 cookie 更换后都要重新选择账号名称。
+  - 登录页依靠 `aymh_complete` 参数跳过建议账号。如果它不再有效，列表会重新出现，但仍可登录。
+- 保存的登录在服务器端失效后，需要重新登录。之后保存的登录会随之更新。
+- 如果 muse.ai 标签页在另一个窗口的最前面，Chrome 无法卸载它，只会重新加载，这可能让登录页过期。登录前请关掉它。
+- IndexedDB 不会随账号切换。
+
+## 开发
+
+本插件是纯 JavaScript，没有构建步骤。
+
+| 路径 | 内容 |
+| --- | --- |
+| `extension/` | 插件本身：后台、切换逻辑和弹窗 |
+| `tests/` | 逻辑测试和端到端检查 |
+| `assets/` | 图标源文件和截图 |
+
+测试需要 Node.js 22 或更新版本。端到端检查还需要 `openssl` 和 Chrome for Testing，默认使用 Playwright 下载的浏览器（`npx playwright install chromium`），也可以用 `CHROME=/path/to/browser` 指定。检查使用临时配置和本地模拟的 muse.ai，不会用到你自己的账号。
+
+逻辑和故障情况：
+
+```bash
+node --test tests/switcher.test.mjs
+```
+
+端到端检查：
+
+```bash
+node tests/e2e.mjs
+```
+
+没有安装 Muse 插件时的端到端检查：
+
+```bash
+node tests/e2e.mjs --without-muse
+```
+
+## 参与贡献
+
+欢迎提交 issue 和 pull request。提交 pull request 前请先运行测试，也不要在 issue 里附上 cookie 或其他登录数据。
+
+## 许可证
+
+本项目以 [MIT 许可证](LICENSE)发布。
+
+Muse、Meta、Facebook 和 Instagram 是 Meta 的商标，这里仅用于说明本插件配合哪些产品使用。

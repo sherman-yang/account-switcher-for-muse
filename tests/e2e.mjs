@@ -320,6 +320,12 @@ async function main() {
       assert.equal(await museUser(), 'A');
     });
 
+    await check('code inside a web page can neither read the logins nor give commands', async () => {
+      const inPage = (body) => popup.eval(`chrome.tabs.query({ url: 'https://muse.ai/*' }).then(([tab]) => chrome.scripting.executeScript({ target: { tabId: tab.id }, func: ${body} })).then(([{ result }]) => result)`);
+      assert.equal(await inPage(`() => chrome.storage.local.get().then(() => 'readable', () => 'blocked')`), 'blocked');
+      assert.equal(await inPage(`() => chrome.runtime.sendMessage({ type: 'state' }).then((reply) => (reply ? 'answered' : 'ignored'), () => 'ignored')`), 'ignored');
+    });
+
     await check('signs out locally and saves account B', async () => {
       await click('#add');
       assert.equal(await webUser(), null);
