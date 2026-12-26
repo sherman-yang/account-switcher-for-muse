@@ -1,0 +1,588 @@
+// End-to-end check in Chrome for Testing with a throwaway profile.
+// All traffic goes to a local stand-in for muse.ai; nothing leaves this machine.
+// Run: node tests/e2e.mjs [--without-muse]   (CHROME=/path/to/browser to choose the browser)
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const work = path.join(root, 'tests', '.tmp');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function findBrowser() {
+  if (process.env.CHROME) return process.env.CHROME;
+  const cache =
+    process.platform === 'darwin'
+      ? path.join(os.homedir(), 'Library/Caches/ms-playwright')
+      : path.join(os.homedir(), '.cache/ms-playwright');
+  const builds = fs.existsSync(cache) ? fs.readdirSync(cache) : [];
+  const newest = builds
+    .filter((name) => /^chromium-\d+$/.test(name))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const build of newest) {
+    for (const file of [
+      'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+      'chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+      'chrome-linux64/chrome',
+    ]) {
+      const candidate = path.join(cache, build, file);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  throw new Error('Chrome for Testing not found. Set CHROME=/path/to/browser.');
+}
+
+// Chrome derives an unpacked extension's ID from its path.
+const extensionId = (dir) =>
+  [...createHash('sha256').update(dir).digest('hex').slice(0, 32)]
+    .map((digit) => String.fromCharCode(97 + parseInt(digit, 16)))
+    .join('');
+
+// ---- stand-in for muse.ai ----------------------------------------------------
+
+const sessions = new Map();
+const visits = { signIn: 0, suggestions: 0 };
+const website = { renewOnLoad: false, signsInAgain: null };
+const withMuse = !process.argv.includes('--without-muse');
+function startServer() {
+  const key = path.join(work, 'key.pem');
+  const cert = path.join(work, 'cert.pem');
+  execFileSync(
+    'openssl',
+    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=muse.ai', '-keyout', key, '-out', cert],
+    { stdio: 'ignore' },
+  );
+  const issue = (user) => {
+    const value = `${user}.${randomUUID()}`;
+    sessions.set(value, user);
+    return `hatch_sess=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400`;
+  };
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
+    const url = new URL(req.url, 'https://muse.ai');
+    const token = /(?:^|; )hatch_sess=([^;]*)/.exec(req.headers.cookie ?? '')?.[1];
+    const user = sessions.get(token) ?? null;
+    const send = (status, body, headers = {}) => {
+      res.writeHead(status, { 'content-type': 'application/json', ...headers });
+      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+    };
+    if (url.pathname === '/whoami') return send(200, { user, cookies: req.headers.cookie ?? '' });
+    if (url.pathname === '/api/hatch/extension-pairing') return user ? send(200, { user }) : send(401, {});
+    if (url.pathname === '/login') {
+      const who = url.searchParams.get('user');
+      return send(200, {}, {
+        'set-cookie': [
+          issue(who),
+          `domain_wide=${who}; Domain=muse.ai; Path=/; Secure; SameSite=Strict; Max-Age=86400`,
+          `until_quit=${who}; Path=/; Secure`,
+          `not_secure=${who}; Path=/; Max-Age=86400`,
+          `split=${who}; Path=/; Secure; SameSite=None; Partitioned; Max-Age=86400`,
+        ],
+      });
+    }
+    if (url.pathname === '/renew') {
+      sessions.delete(token);
+      return send(200, {}, { 'set-cookie': ['hatch_sess=; Path=/; Secure; HttpOnly; Max-Age=0', issue(user)] });
+    }
+    if (url.pathname === '/logout') {
+      sessions.delete(token);
+      return send(200, {}, { 'set-cookie': 'hatch_sess=; Path=/; Secure; HttpOnly; Max-Age=0' });
+    }
+    // Drops a login that has ended. A page then signs in again by itself.
+    if (!user && website.signsInAgain) {
+      const again = `<script>setTimeout(() => fetch('/login?user=${website.signsInAgain}').then(() => location.reload()), 2500)</script>`;
+      return send(200, `<!doctype html>${again}`, {
+        'content-type': 'text/html',
+        'set-cookie': 'hatch_sess=; Path=/; Secure; HttpOnly; Max-Age=0',
+      });
+    }
+    if (!user && req.headers['sec-fetch-dest'] === 'document') {
+      visits.signIn += 1;
+      if (!url.searchParams.has('aymh_complete')) visits.suggestions += 1;
+    }
+    // The real page embeds its data as escaped JSON.
+    const renew = website.renewOnLoad ? `<script>fetch('/renew')</script>` : '';
+    const data = user ? `${renew}<script>self.data = "{\\"viewerId\\":\\"${1000 + user.charCodeAt(0)}\\"}"</script>` : '';
+    return send(200, `<!doctype html><title>muse</title><p>muse${data}`, { 'content-type': 'text/html' });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+// ---- stand-in extensions -----------------------------------------------------
+
+function writeExtension(name, manifest, files) {
+  const dir = path.join(work, name);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ manifest_version: 3, name, version: '1', ...manifest }));
+  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), text);
+  return dir;
+}
+
+// Signs in the way the Muse extension does: asks muse.ai with Chrome's shared
+// cookies, then keeps the answer in chrome.storage.session.
+const writeMuse = () =>
+  writeExtension(
+    'muse',
+    { permissions: ['storage'], host_permissions: ['https://muse.ai/*'] },
+    {
+      'panel.html': '<!doctype html><script src="panel.js"></script>',
+      'panel.js': `window.account = async () => {
+        const { pairing } = await chrome.storage.session.get('pairing');
+        if (pairing) return pairing.user;
+        const response = await fetch('https://muse.ai/api/hatch/extension-pairing', { method: 'POST', credentials: 'include' });
+        if (!response.ok) return null;
+        const fresh = await response.json();
+        await chrome.storage.session.set({ pairing: fresh });
+        return fresh.user;
+      };`,
+    },
+  );
+
+// Gives one tab its own login the way SessionShift does.
+const writeTabIsolator = () =>
+  writeExtension(
+    'isolator',
+    { permissions: ['declarativeNetRequest'], host_permissions: ['<all_urls>'] },
+    {
+      'page.html': '<!doctype html><script src="page.js"></script>',
+      'page.js': `window.isolate = (tabId, cookie) => chrome.declarativeNetRequest.updateSessionRules({ addRules: [{
+        id: 1,
+        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'cookie', operation: 'set', value: cookie }] },
+        condition: { tabIds: [tabId], resourceTypes: ['main_frame', 'xmlhttprequest'] },
+      }] });`,
+    },
+  );
+
+// ---- browser -----------------------------------------------------------------
+
+async function connect(profile) {
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);
+  const [port, wsPath] = fs.readFileSync(portFile, 'utf8').split('\n');
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
+  await new Promise((resolve, reject) => Object.assign(socket, { onopen: resolve, onerror: reject }));
+  const waiting = new Map();
+  let lastId = 0;
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    const entry = waiting.get(message.id);
+    if (!entry) return;
+    waiting.delete(message.id);
+    if (message.error) entry.reject(new Error(message.error.message));
+    else entry.resolve(message.result);
+  };
+  const call = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      const id = ++lastId;
+      waiting.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  const attach = async (targetId) => {
+    const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+    return {
+      targetId,
+      call: (method, params) => call(method, params, sessionId),
+      async eval(expression) {
+        const { result, exceptionDetails } = await call(
+          'Runtime.evaluate',
+          { expression: `(async () => (${expression}))()`, awaitPromise: true, returnByValue: true },
+          sessionId,
+        );
+        if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+        return result.value;
+      },
+    };
+  };
+  const open = async (url) => {
+    const page = await attach((await call('Target.createTarget', { url })).targetId);
+    await until(() => page.eval(`location.href !== 'about:blank' && document.readyState === 'complete'`));
+    return page;
+  };
+  return { call, open };
+}
+
+async function until(check, what = 'condition') {
+  for (let i = 0; i < 100; i++) {
+    if (await Promise.resolve(check()).catch(() => false)) return;
+    await sleep(100);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+// ---- the checks --------------------------------------------------------------
+
+async function main() {
+  fs.rmSync(work, { recursive: true, force: true });
+  fs.mkdirSync(work);
+  const server = await startServer();
+  const museDir = writeMuse();
+  const isolatorDir = writeTabIsolator();
+  const switcherDir = path.join(work, 'switcher');
+  fs.cpSync(path.join(root, 'extension'), switcherDir, { recursive: true });
+  const code = path.join(switcherDir, 'switcher.js');
+  fs.writeFileSync(
+    code,
+    fs.readFileSync(code, 'utf8').replace('jnakhhjmpmoohbjgfccbccfoifnmbdjd', extensionId(museDir)),
+  );
+
+  const profile = path.join(work, 'profile');
+  const launch = () => spawn(
+    findBrowser(),
+    [
+      '--headless=new',
+      `--user-data-dir=${profile}`,
+      '--remote-debugging-port=0',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--use-mock-keychain',
+      '--ignore-certificate-errors',
+      `--host-resolver-rules=MAP * 127.0.0.1:${server.address().port}`,
+      '--disable-features=DisableLoadExtensionCommandLineSwitch',
+      `--load-extension=${[...(withMuse ? [museDir] : []), isolatorDir, switcherDir].join(',')}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  let browser = launch();
+  const quit = async () => {
+    browser.kill();
+    await new Promise((resolve) => (browser.exitCode === null ? browser.once('exit', resolve) : resolve()));
+  };
+
+  let failed = 0;
+  const check = async (name, body) => {
+    try {
+      await body();
+      console.log(`ok    ${name}`);
+    } catch (error) {
+      failed += 1;
+      console.log(`FAIL  ${name}\n      ${error.message.split('\n').slice(0, 6).join('\n      ')}`);
+    }
+  };
+
+  try {
+    const { call, open } = await connect(profile);
+    const popupUrl = `chrome-extension://${extensionId(switcherDir)}/popup.html`;
+    const web = await open('https://muse.ai/');
+    const popup = await open(popupUrl);
+
+    const visit = (route) => web.eval(`fetch('${route}').then((response) => response.json())`);
+    const webUser = async () => (await visit('/whoami')).user;
+    // Without the Muse extension, only the website is left to check.
+    const museUser = async () => {
+      if (!withMuse) return webUser();
+      const panel = await open(`chrome-extension://${extensionId(museDir)}/panel.html`);
+      const user = await panel.eval('window.account()');
+      await call('Target.closeTarget', { targetId: panel.targetId });
+      return user;
+    };
+    const text = (id) => popup.eval(`document.getElementById('${id}').textContent`);
+    const idle = () => until(() => popup.eval(`!document.getElementById('name').disabled && !/…$/.test(document.getElementById('status').textContent)`), 'popup');
+    const refresh = async () => {
+      await popup.call('Page.reload');
+      await sleep(300);
+      await idle();
+    };
+    const click = async (selector) => {
+      await popup.eval(`document.querySelector(${JSON.stringify(selector)}).click()`);
+      await idle();
+      await sleep(300);
+      await until(() => web.eval(`document.readyState === 'complete'`));
+    };
+    const save = async (name) => {
+      await refresh();
+      await popup.eval(`document.getElementById('name').value = '${name}'`);
+      await click('#save-button');
+    };
+    const choose = async (name) => {
+      await refresh();
+      const index = await popup.eval(`[...document.querySelectorAll('.account')].findIndex((button) => button.textContent === '${name}')`);
+      assert.notEqual(index, -1, `${name} is not offered`);
+      await click(`li:nth-child(${index + 1}) .account`);
+    };
+    const stored = (key) => popup.eval(`chrome.storage.local.get('${key}').then((state) => state.${key})`);
+    const jar = async () =>
+      (await popup.eval(`chrome.cookies.getAll({ domain: 'muse.ai', partitionKey: {} })`))
+        .map(({ expirationDate, ...rest }) => ({ ...rest, expires: Boolean(expirationDate) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+    let jarA;
+    await check('saves account A', async () => {
+      await visit('/login?user=A');
+      await web.eval(`localStorage.setItem('draft', 'from A') ?? localStorage.setItem('__ext_p1_token', 'SessionShift data')`);
+      jarA = await jar();
+      assert.equal(jarA.length, 5);
+      await save('A');
+      assert.equal(await text('status'), 'Signed in as A');
+      assert.equal(await museUser(), 'A');
+    });
+
+    await check('signs out locally and saves account B', async () => {
+      await click('#add');
+      assert.equal(await webUser(), null);
+      assert.equal(await museUser(), null);
+      assert.equal(await web.eval(`localStorage.getItem('draft')`), null);
+      await visit('/login?user=B');
+      await web.eval(`localStorage.setItem('draft', 'from B')`);
+      await save('B');
+      assert.equal(await museUser(), 'B');
+    });
+
+    if (withMuse) await check('problem reproduced: a login change alone leaves Muse on the old account', async () => {
+      const token = [...sessions].find(([, user]) => user === 'A')[0];
+      const swap = (value) => popup.eval(`chrome.cookies.set({ url: 'https://muse.ai/', name: 'hatch_sess', value: '${value}', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 86400 }).then(() => 1)`);
+      const tokenB = (await jar()).find((item) => item.name === 'hatch_sess').value;
+      await swap(token);
+      assert.equal(await webUser(), 'A');
+      assert.equal(await museUser(), 'B');
+      await swap(tokenB);
+      await sleep(300);
+    });
+
+    await check('one click switches the website and Muse to A', async () => {
+      await choose('A');
+      assert.equal(await text('status'), withMuse ? 'Switched to A. Press Alt+Shift+C to reopen Muse.' : 'Switched to A.');
+      assert.equal(await webUser(), 'A');
+      assert.equal(await museUser(), 'A');
+    });
+
+    await check('restores every cookie exactly as it was', async () => {
+      assert.deepEqual(await jar(), jarA);
+    });
+
+    await check('gives A its own page data and keeps SessionShift data', async () => {
+      assert.equal(await web.eval(`localStorage.getItem('draft')`), 'from A');
+      assert.equal(await web.eval(`localStorage.getItem('__ext_p1_token')`), 'SessionShift data');
+    });
+
+    await check('a renewed login is kept for the next switch', async () => {
+      await visit('/renew');
+      await sleep(1800);
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as A');
+      await choose('B');
+      assert.equal(await museUser(), 'B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+      assert.equal(await museUser(), 'A');
+    });
+
+    await check('an account that was signed out and in again is recognized', async () => {
+      await visit('/logout');
+      await sleep(1800);
+      await visit('/login?user=A');
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as A');
+      await choose('B');
+      assert.equal(await webUser(), 'B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+    });
+
+    // Accounts saved by a version that did not know account IDs yet.
+    const forgetIds = () => popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
+      for (const account of accounts) delete account.viewerId;
+      return chrome.storage.local.set({ accounts });
+    })`);
+
+    await check('switches back and forth while every page load replaces the login', async () => {
+      await forgetIds();
+      website.renewOnLoad = true;
+      for (const name of ['B', 'A', 'B', 'A']) {
+        await choose(name);
+        await sleep(600);
+        assert.equal(await webUser(), name);
+        assert.equal(await museUser(), name);
+      }
+      website.renewOnLoad = false;
+      await sleep(1500);
+    });
+
+    await check('switches on after a saved login had ended and the website signed in again', async () => {
+      await forgetIds();
+      for (const [value, user] of sessions) if (user === 'B') sessions.delete(value);
+      website.signsInAgain = 'B';
+      await choose('B');
+      assert.match(await text('status'), /The saved login for B had ended/);
+      await until(async () => (await webUser()) === 'B');
+      await sleep(1500);
+      website.signsInAgain = null;
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+      await choose('B');
+      assert.equal(await webUser(), 'B');
+      await choose('A');
+    });
+
+    await check('one click names a login that is not recognized', async () => {
+      await forgetIds();
+      await visit('/logout');
+      await sleep(1800);
+      await visit('/login?user=A');
+      await refresh();
+      assert.equal(await text('status'), 'This account isn’t saved yet');
+      if (process.env.SCREENSHOT) {
+        await popup.call('Emulation.setDeviceMetricsOverride', { width: 320, height: 440, deviceScaleFactor: 2, mobile: false });
+        fs.writeFileSync(`${process.env.SCREENSHOT}-which.png`, Buffer.from((await popup.call('Page.captureScreenshot')).data, 'base64'));
+        await popup.call('Emulation.clearDeviceMetricsOverride');
+      }
+      const names = await popup.eval(`[...document.querySelectorAll('#known-names button')].map((button) => button.textContent)`);
+      assert.deepEqual(names, ['A', 'B']);
+      await click('#known-names button');
+      assert.equal(await text('status'), 'Signed in as A');
+      await choose('B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+    });
+
+    await check('opens one sign-in page only, without account suggestions', async () => {
+      const { targetId } = await call('Target.createTarget', { url: 'https://muse.ai/second', background: true });
+      const tabs = () => popup.eval(`chrome.tabs.query({ url: 'https://muse.ai/*' }).then((tabs) => tabs.map(({ id, discarded }) => ({ id, discarded })))`);
+      await until(async () => (await tabs()).length === 2);
+      await sleep(500);
+      const ids = (await tabs()).map(({ id }) => id).sort();
+      Object.assign(visits, { signIn: 0, suggestions: 0 });
+      await refresh();
+      await click('#add');
+      await sleep(500);
+      assert.deepEqual(visits, { signIn: 1, suggestions: 0 });
+      assert.deepEqual((await tabs()).map(({ id }) => id).sort(), ids);
+      assert.equal((await tabs()).filter(({ discarded }) => discarded).length, 1);
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+      await call('Target.closeTarget', { targetId }).catch(() => {});
+      await popup.eval(`chrome.tabs.query({ url: 'https://muse.ai/second' }).then((tabs) => Promise.all(tabs.map((tab) => chrome.tabs.remove(tab.id))))`);
+    });
+
+    await check('a tab with its own SessionShift login stays on it', async () => {
+      const tokenB = [...sessions].findLast(([, user]) => user === 'B')[0];
+      const isolated = await open('https://muse.ai/isolated');
+      const helper = await open(`chrome-extension://${extensionId(isolatorDir)}/page.html`);
+      await helper.eval(`chrome.tabs.query({ url: 'https://muse.ai/isolated' }).then(([tab]) => window.isolate(tab.id, 'hatch_sess=${tokenB}'))`);
+      const isolatedUser = () => isolated.eval(`fetch('/whoami').then((response) => response.json()).then(({ user }) => user)`);
+      assert.equal(await isolatedUser(), 'B');
+      assert.equal(await webUser(), 'A');
+      await choose('B');
+      await choose('A');
+      await until(() => isolated.eval(`document.readyState === 'complete'`));
+      assert.equal(await webUser(), 'A');
+      assert.equal(await isolatedUser(), 'B');
+      await call('Target.closeTarget', { targetId: isolated.targetId });
+    });
+
+    await check('a failed switch puts the old account back', async () => {
+      const before = await jar();
+      await popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
+        accounts.find((account) => account.name === 'B').cookies.push({ name: 'broken', value: 'x', domain: 'other.example', hostOnly: true, path: '/', secure: true, httpOnly: false, sameSite: 'lax' });
+        return chrome.storage.local.set({ accounts });
+      })`);
+      await choose('B');
+      assert.match(await text('error'), /Couldn’t switch. Your previous account was restored/);
+      assert.deepEqual(await jar(), before);
+      assert.equal(await webUser(), 'A');
+      assert.equal(await museUser(), 'A');
+      await popup.eval(`chrome.storage.local.get('accounts').then(({ accounts }) => {
+        accounts.find((account) => account.name === 'B').cookies.pop();
+        return chrome.storage.local.set({ accounts });
+      })`);
+    });
+
+    await check('a switch cut off half way is undone on the next start', async () => {
+      const before = await jar();
+      const activeId = await stored('activeId');
+      await popup.eval(`(async () => {
+        const before = await chrome.cookies.getAll({ domain: 'muse.ai', partitionKey: {} });
+        ${withMuse ? `await chrome.management.setEnabled('${extensionId(museDir)}', false);` : ''}
+        for (const { name, partitionKey } of before) {
+          await chrome.cookies.remove({ url: 'https://muse.ai/', name, ...(partitionKey && { partitionKey }) });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await chrome.storage.local.set({ activeId: '${activeId}', pending: { before, restartMuse: ${withMuse}, done: false } });
+      })()`);
+      assert.deepEqual(await jar(), []);
+      await popup.call('ServiceWorker.enable');
+      await popup.call('ServiceWorker.stopAllWorkers');
+      await refresh();
+      assert.match(await text('error'), /was interrupted. Your previous account was restored/);
+      assert.deepEqual(await jar(), before);
+      assert.equal(await museUser(), 'A');
+    });
+
+    await check('signing out and in as someone else never overwrites a saved account', async () => {
+      const tokenA = (await jar()).find((item) => item.name === 'hatch_sess').value;
+      await visit('/logout');
+      await sleep(1800);
+      await visit('/login?user=C');
+      await sleep(300);
+      await refresh();
+      assert.equal(await text('status'), 'This account isn’t saved yet');
+      const savedA = (await stored('accounts')).find((account) => account.name === 'A');
+      assert.equal(savedA.cookies.find((item) => item.name === 'hatch_sess').value, tokenA);
+      await choose('B');
+      assert.match(await text('error'), /isn’t saved yet/);
+      assert.equal(await webUser(), 'C');
+    });
+
+    if (withMuse) await check('leaves Muse off when you turned it off yourself', async () => {
+      await save('C');
+      const enabled = () => popup.eval(`chrome.management.get('${extensionId(museDir)}').then((muse) => muse.enabled)`);
+      await popup.eval(`chrome.management.setEnabled('${extensionId(museDir)}', false)`);
+      await choose('B');
+      assert.equal(await webUser(), 'B');
+      assert.equal(await enabled(), false);
+    });
+
+    if (process.env.SCREENSHOT) {
+      if (withMuse) await popup.eval(`chrome.management.setEnabled('${extensionId(museDir)}', true)`);
+      for (const scheme of ['light', 'dark']) {
+        await popup.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        await popup.call('Emulation.setDeviceMetricsOverride', { width: 320, height: 420, deviceScaleFactor: 2, mobile: false });
+        await refresh();
+        const { data } = await popup.call('Page.captureScreenshot');
+        fs.writeFileSync(`${process.env.SCREENSHOT}-${scheme}.png`, Buffer.from(data, 'base64'));
+      }
+    }
+
+    await check('keeps the accounts after Chrome restarts and the extension is updated', async () => {
+      // The website has ended A's login in an earlier check, so B and C are used.
+      if ((await text('status')) === 'This account isn’t saved yet') await save('C');
+      await choose('B');
+      assert.equal(await webUser(), 'B');
+      const before = await stored('accounts');
+      await call('Browser.close').catch(() => {});
+      await quit();
+      const manifest = path.join(switcherDir, 'manifest.json');
+      fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace(/"version": "[^"]*"/, '"version": "99.0"'));
+      fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true });
+      browser = launch();
+      const again = await connect(profile);
+      const page = await again.open('https://muse.ai/');
+      const panel = await again.open(popupUrl);
+      const read = (expression) => panel.eval(expression);
+      const names = `chrome.storage.local.get('accounts').then(({ accounts }) => accounts)`;
+      const after = await read(names);
+      assert.equal(await read('chrome.runtime.getManifest().version'), '99.0');
+      assert.deepEqual(after.map(({ name, viewerId }) => [name, viewerId]), before.map(({ name, viewerId }) => [name, viewerId]));
+      for (const name of ['C', 'B']) {
+        const { id } = after.find((account) => account.name === name);
+        assert.deepEqual(await read(`chrome.runtime.sendMessage({ type: 'switch', id: '${id}' })`), { ok: true });
+        await sleep(800);
+        assert.equal(await page.eval(`fetch('/whoami').then((response) => response.json()).then(({ user }) => user)`), name);
+      }
+    });
+  } finally {
+    await quit();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+  console.log(failed ? `\n${failed} failed` : '\nall passed');
+  process.exitCode = failed ? 1 : 0;
+}
+
+await main();

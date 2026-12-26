@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Muse Switcher</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/128.png" alt="" width="36" height="36" />
+      <div>
+        <h1>Muse Switcher</h1>
+        <p id="status" role="status">Loading…</p>
+      </div>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <ul id="accounts" aria-label="Saved accounts"></ul>
+    <form id="save" hidden>
+      <div id="known" hidden>
+        <p id="known-label">Which account is this?</p>
+        <div id="known-names" role="group" aria-labelledby="known-label"></div>
+      </div>
+      <label for="name">Name this account</label>
+      <input id="name" type="text" placeholder="e.g. Work" maxlength="40" autocomplete="off" />
+      <button id="save-button" type="submit">Save account</button>
+    </form>
+    <button id="add" type="button" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add another account
+    </button>
+    <p id="note"></p>
+    <template id="trash">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5M9.3 7v3.5" /></svg>
+    </template>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
