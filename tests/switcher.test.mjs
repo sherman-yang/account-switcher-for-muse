@@ -927,3 +927,25 @@ test('an account that signed in inside the side panel can be saved and switched'
   }
   assert.equal(page.storage.draft, 'B-draft');
 });
+
+test('keeps the choice whether to ask before a task is stopped', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  assert.equal((await switcher.handle({ type: 'state' })).askFirst, null);
+  await switcher.handle({ type: 'askFirst', on: true });
+  assert.equal((await switcher.handle({ type: 'state' })).askFirst, true);
+  // It must not hide why a switch failed.
+  chrome.failSet = ({ value }) => value === 'prefs-A';
+  await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  await switcher.handle({ type: 'askFirst', on: false });
+  const state = await switcher.handle({ type: 'state' });
+  assert.equal(state.askFirst, false);
+  assert.match(state.lastError, /Couldn’t switch/);
+});
+
+test('does not save that choice before the user has agreed to the notice', async () => {
+  const chrome = fakeChrome();
+  chrome.store = {};
+  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, fetchPage: website(chrome) });
+  assert.equal((await switcher.handle({ type: 'askFirst', on: true })).ok, false);
+  assert.equal(chrome.store.askFirst, undefined);
+});

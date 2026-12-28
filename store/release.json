@@ -1,0 +1,12 @@
+{
+  "store_id": "dkbbjpmjhicnpilpefmabmigaamjpken",
+  "published": {
+    "version": "2.1.0",
+    "commit": "2fee63a",
+    "date": "2026-12-28"
+  },
+  "search": {
+    "en": ["muse account switcher", "switch muse account", "muse multiple accounts", "muse usage"],
+    "zh_CN": ["muse 切换账号", "muse 多账号"]
+  }
+}

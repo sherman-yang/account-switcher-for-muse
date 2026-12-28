@@ -32,10 +32,11 @@ const reply = {
   ok: true, signedIn: true, muse: 'enabled', lastError: null,
   needsConsent: location.hash === '#consent',
   sortByReset: true,
+  askFirst: true,
   activeId: location.hash === '#list' ? '0' : null,
   accounts: names.map((name, i) => ({ id: String(i), name, identified: true, usage: usage[i] })),
 };
-window.chrome = { runtime: { sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
+window.chrome = { permissions: { contains: async () => true }, runtime: { sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
 if (location.hash === '#save') addEventListener('load', () => setTimeout(() => (document.getElementById('name').value = 'Work'), 100));`,
 );
 const popup = path.join(work, 'popup/popup.html');

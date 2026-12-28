@@ -18,6 +18,7 @@ A Chrome extension that switches between your [muse.ai](https://muse.ai) account
 - **Works without the Muse extension:** it then switches only the website.
 - **Recognizes accounts by ID:** a login that muse.ai renews stays linked to its account.
 - **Safe switching:** if a switch fails or is cut off, your previous account is put back.
+- **Protects a running task:** you can be asked first when a switch would stop a task that Muse is doing in your Chrome.
 - **Separate page data:** each account keeps its own muse.ai page data.
 - **Sorted for you:** the account whose limit resets soonest comes first. Or drag the accounts into your own order.
 - **Local and encrypted:** saved logins stay on your computer, encrypted with AES-256. There is no server and no tracking.
@@ -84,6 +85,19 @@ Click the extension icon, then an account. This works on any page:
 
 **The Muse side panel closes when you switch, and you have to open it again:** press Alt+Shift+C or click the icon of the Muse extension. Chrome doesn't let one extension open the side panel of another, so this can't happen by itself.
 
+### Keep a task from being stopped
+
+If Muse is working in your own Chrome through its extension, switching stops that task, and it can't be resumed. The popup asks once what you want:
+
+| Choice | What happens |
+| --- | --- |
+| **Ask me first** | Chrome asks you to allow this extension to see your tab groups. From then on, the popup warns you before a switch, or **Add another account**, stops a task. If no task is running, it switches at once |
+| **Always switch** | Accounts are switched at once, and a task is stopped without a warning |
+
+You can change this at any time with **Ask before stopping a Muse task** below the list. If you turn it off, the permission is given back. None of this is shown when the Muse extension is off or not installed, because then no task can be interrupted.
+
+Tasks on Muse's remote computer are not stopped by a switch.
+
 ### See the usage
 
 Each account shows a bar and a short text such as `72% left, 137.4 h, 3 h ago`: what is left of its usage limit, the time until the limit resets, and when this was checked. Point at the account for the exact times. The bar turns orange below 20%.
@@ -104,7 +118,6 @@ Untick it to use your own order. Drag an account up or down with the mouse, or s
 
 ### Good to know
 
-- Switching stops any task that Muse is running in Chrome.
 - Don't sign out on the website, because that can end the saved login. Use **Add another account** instead.
 - Don't open other muse.ai pages while you sign in. The sign-in page may otherwise report "Your login session expired" and need a refresh.
 - If you see "This account isn’t saved yet", check which account muse.ai shows, then click its name under "Which account is this?". A wrong choice replaces the saved login of that account. If it is none of them, save it under a new name.
@@ -128,6 +141,8 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 
 **Usage.** A hidden page of this extension loads `robots.txt` of muse.ai and calls the same function as the settings page of the website (`fetchSubscriptionAction`). The ID of that function changes with new versions of the website. The extension looks it up in the public code of the website, which it reads as text and never runs. An answer is discarded if another account has signed in meanwhile, and numbers that can't be read are never estimated. A switch goes first: a check that hasn't sent its request yet is dropped.
 
+**Tasks of Muse.** The Muse extension keeps the tabs that it works in in a tab group. The title of that group starts with a sign for the state of the task (⏳ ▶️ ⏸️ while it isn't finished, ✅ ❌ ⏹️ afterwards) and ends with an invisible mark. If you chose **Ask me first**, the popup reads the titles of your tab groups when you click an account, and warns you if one of them shows an unfinished task. If Chrome doesn't give the titles, it warns you as well.
+
 **Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it.
 
 **Not touched:** the data of SessionShift (entries that start with `__ext_`), logins of other websites and other extensions. A muse.ai tab with its own SessionShift login keeps its account. It reloads the same page, or opens the home page if it shows the account that you switch away from.
@@ -137,6 +152,7 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 See also the [privacy policy](PRIVACY.md).
 
 - **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data. Until you agree to that, the new data is not read, and what you agreed to before continues: saved logins and page data are kept up to date.
+- **Tab groups:** their titles are read only if you chose **Ask me first**, only at the moment you switch, and are never saved.
 - **What is saved:** the names you enter, account IDs, muse.ai cookies, muse.ai page data, and the usage of each account with the time of the check.
 - **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
 - **Encryption:** everything is encrypted with AES-256-GCM. The key is made on your computer, and code can't export it. It is kept in the IndexedDB of the extension, in the same Chrome profile, so a person or program that can copy your whole profile may still be able to use the saved logins. Don't use this extension on a shared computer.
@@ -151,6 +167,7 @@ See also the [privacy policy](PRIVACY.md).
 | `scripting` | Swap the page data inside muse.ai pages |
 | `offscreen` | Ask for the usage in a hidden page, and swap the page data there when no muse.ai tab is open |
 | `storage`, `unlimitedStorage` | Save the accounts on your computer |
+| `tabGroups` (optional) | Notice a task that Muse is doing in your Chrome. Chrome asks you only if you choose **Ask me first** |
 
 ## Limitations
 
@@ -159,6 +176,7 @@ See also the [privacy policy](PRIVACY.md).
   - If the account ID can't be read from the home page, you have to choose the account name again each time the cookie changes.
   - The usage comes from an internal function of the website. If that changes, the usage is missing or keeps its old time, and switching still works.
   - The sign-in page skips suggested accounts because of its `aymh_complete` parameter. If that stops working, the list appears again, and signing in still works.
+  - A running task is noticed by the title of Muse's tab group. If that changes, there is no warning. A task that has only just started and has no tab yet isn't noticed either.
 - When a saved login has ended on the server, sign in again. The saved login is then updated.
 - Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
 - If you sign out and sign in to another account on muse.ai itself, its page data is swapped at the next load of a muse.ai tab. If you do that in the side panel without a muse.ai tab, it is swapped at the next switch. Until then both accounts share the page data of the old one, and it stays with the old one. **Add another account** avoids this.
@@ -166,20 +184,24 @@ See also the [privacy policy](PRIVACY.md).
 - The IndexedDB data of muse.ai is not switched.
 - Accounts that a version before 1.4.0 has saved are encrypted at the first start. Chrome may keep the old, readable copies in its files until it cleans them up. Versions before 1.4.0 can't read the encrypted accounts.
 
+## Versions
+
+What is new in each version is in the [changelog](CHANGELOG.md).
+
 ## Development
 
 The extension is plain JavaScript without a build step.
 
 | Path | Content |
 | --- | --- |
-| `extension/` | The extension: background worker, switching logic, usage, encryption and popup |
+| `extension/` | The extension: background worker, switching logic, usage, notice of running tasks, encryption and popup |
 | `tests/` | Logic tests and end-to-end checks |
 | `assets/` | Source of the icon and the screenshot |
 | `store/` | Chrome Web Store listing, its images and the scripts that create the images and the ZIP file |
 
 The tests need Node.js 22 or later. The end-to-end checks also need `openssl` and Chrome for Testing. They use the browser that Playwright has downloaded (`npx playwright install chromium`), or the one in `CHROME=/path/to/browser`. They run with a temporary profile and a local stand-in for muse.ai, so your own accounts are not used.
 
-Logic, usage, encryption, failure cases and the rules of the Chrome Web Store:
+Logic, usage, running tasks, encryption, failure cases and the rules of the Chrome Web Store:
 
 ```bash
 node --test tests/*.test.mjs
@@ -210,6 +232,13 @@ ZIP file for the Chrome Web Store, saved in `dist/`:
 ```bash
 store/package.sh
 ```
+
+## Support this project
+
+- Give this repository a star.
+- [Rate it and leave an honest review](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/reviews) in the Chrome Web Store.
+- Ask questions and send problems, feedback or ideas in the [Support section of the store](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/support).
+- Share the [store page](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken) with a friend.
 
 ## Contributing
 

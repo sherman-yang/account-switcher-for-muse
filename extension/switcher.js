@@ -49,6 +49,7 @@ const EMPTY_STATE = {
   consent: null,
   accounts: [], // [{ id, name, viewerId, cookies, pageStorage, savedAt, usage }]
   sortByReset: true, // whether the popup sorts by the reset, instead of the order of `accounts`
+  askFirst: null, // whether to warn before a switch stops a task of Muse, or null if not chosen yet
   activeId: null, // the saved account that Chrome is signed in to, if known
   expected: null, // { id, until }: the account just switched to, if its saved login had ended
   pageStorageOwner: null, // the account that muse.ai's localStorage belongs to
@@ -700,6 +701,7 @@ export function createSwitcher(
           usage,
         })),
         sortByReset: state.sortByReset,
+        askFirst: state.askFirst,
         activeId: current?.id ?? null,
         signedIn,
         muse: muse ? (muse.enabled ? 'enabled' : 'disabled') : 'missing',
@@ -810,6 +812,12 @@ export function createSwitcher(
       return {};
     },
 
+    // The popup does the asking, because it needs the user's answer.
+    async askFirst({ on }) {
+      await patch({ askFirst: Boolean(on) });
+      return {};
+    },
+
     async remove({ id }) {
       const state = await load();
       const removed = state.accounts.find((account) => account.id === id);
@@ -847,8 +855,8 @@ export function createSwitcher(
           if (message.type === 'state') return { ok: true, ...(await action(message)) };
           // It is not something that the user asked for, so it leaves the last error alone.
           if (message.type === 'usage') return { ok: true, ...(await action(message, reading.signal)) };
-          // Sorting can follow a switch that failed, and must not hide why it did.
-          if (!['reorder', 'sortByReset'].includes(message.type)) await report(null);
+          // Settings can follow a switch that failed, and must not hide why it did.
+          if (!['reorder', 'sortByReset', 'askFirst'].includes(message.type)) await report(null);
           return { ok: true, ...(await action(message)) };
         } catch (error) {
           const expected = error instanceof SwitchError || error instanceof VaultError;

@@ -1,5 +1,8 @@
 Wechsle mit einem Klick zwischen mehreren Muse-Konten, auf der Website UND in der Muse-Erweiterung zugleich, ohne dich abzumelden.
 
+NEU IN 2.2
+Erst fragen: Läuft gerade eine Aufgabe in deinem eigenen Chrome, kannst du dich warnen lassen, bevor sie beendet wird.
+
 WAS ANDERS IST
 Werkzeuge, die nur einen einzelnen Tab umstellen, erreichen die Erweiterung nicht: Der Tab zeigt ein Konto, die Seitenleiste arbeitet noch mit einem anderen. Dieses hier bringt beide zum selben Konto.
 
@@ -17,12 +20,19 @@ SO GEHT ES LOS
 2. Wähle „Add another account“ und mach dasselbe mit dem nächsten.
 3. Klicke auf einen Namen, wann immer du wechseln willst.
 
-Bei jedem Wechsel schließt sich die Seitenleiste. Mit Alt+Shift+C öffnest du sie wieder. Eine Browser-Aufgabe, die darin noch läuft, wird beendet.
+Bei jedem Wechsel schließt sich die Seitenleiste. Mit Alt+Shift+C öffnest du sie wieder. Nur eine Aufgabe, die dein eigenes Chrome benutzt, wird beendet. Aufgaben auf dem entfernten Computer nicht.
 
 DATENSCHUTZ
 Gespeicherte Anmeldungen bleiben auf deinem Computer, verschlüsselt mit AES-256. Kein Server, kein Tracking, keine Werbung. Der Schlüssel liegt im selben Chrome-Profil, nutze es also nicht auf einem gemeinsam verwendeten Computer.
 
 KOSTENLOS UND OPEN SOURCE, OBERFLÄCHE AUF ENGLISCH
-Quellcode, Hilfe und Ideen: https://github.com/sherman-yang/account-switcher-for-muse
+Der Quellcode ist unter der MIT-Lizenz öffentlich.
+
+GEFÄLLT ES DIR? HAST DU EINE IDEE?
+- Gib hier im Store eine Bewertung und eine ehrliche Rezension ab
+- Fragen, Probleme, Feedback oder Ideen: schreib sie in den Bereich „Support“ auf dieser Seite
+- Erzähl Freunden davon, mit der Schaltfläche „Teilen“
+- Gib einen Stern auf GitHub: https://github.com/sherman-yang/account-switcher-for-muse
+Ich lese jede Nachricht. Danke!
 
 Inoffiziell: nicht mit Meta verbunden und von Meta weder unterstützt noch gesponsert. Muse ist eine Marke von Meta.

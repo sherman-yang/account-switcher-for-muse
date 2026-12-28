@@ -299,19 +299,28 @@ input {
   background: var(--surface);
 }
 
-#sorting {
+#options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 2px;
+}
+
+#options:has(label:not([hidden])) {
+  margin-bottom: 12px;
+}
+
+#options label {
   display: flex;
   align-items: center;
   gap: 7px;
-  width: fit-content;
-  margin: 0 2px 12px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
   cursor: pointer;
 }
 
-#by-reset {
+#options input {
   width: 15px;
   height: 15px;
   margin: 0;
@@ -356,12 +365,54 @@ input::placeholder {
   background: var(--hover);
 }
 
-#consent {
+section {
   display: grid;
   gap: 10px;
 }
 
-#consent h2 {
+#task-question,
+#task-warning {
+  padding: 12px 14px;
+  border: 1px solid var(--active-line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+#task-question {
+  margin-bottom: 12px;
+}
+
+.choices {
+  display: flex;
+  gap: 8px;
+}
+
+.choices button {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--active-line);
+  font-weight: 600;
+}
+
+.choices button:enabled:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+#choose-ask,
+#keep-task {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+#choose-ask:enabled:hover,
+#keep-task:enabled:hover {
+  background: var(--accent-hover);
+}
+
+section h2 {
   margin: 0;
   font-size: 14px;
   font-weight: 650;
@@ -377,7 +428,7 @@ input::placeholder {
   background: var(--surface);
 }
 
-#consent .small {
+.small {
   color: var(--muted);
   font-size: 12px;
 }

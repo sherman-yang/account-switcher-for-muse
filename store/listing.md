@@ -17,7 +17,8 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 | Small promo tile (440×280) | `images/promo-small.png` |
 | Marquee promo tile (1400×560) | `images/promo-marquee.png` |
 | Homepage URL | `https://github.com/sherman-yang/account-switcher-for-muse` |
-| Support URL | `https://github.com/sherman-yang/account-switcher-for-muse/issues` |
+| Support URL | Empty, so that the Support section of the store page takes the messages |
+| Account settings | Item support: Visibility on. Emails on for “Item support issue received”, “Item review completed” and “Item published” |
 | Mature content | No |
 
 `node store/render-images.mjs` creates all images from the current popup. Run it after every visible change, because the store requires up-to-date screenshots.
@@ -38,6 +39,7 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 | `offscreen` | The side panel of the Muse extension uses the page data (localStorage) of muse.ai too. When the user switches while no muse.ai tab is open, a hidden page with a small muse.ai page swaps this data. The same hidden page asks muse.ai for the usage of the signed-in account, because muse.ai answers this request only from its own pages. It is closed right after. |
 | `storage` | Saves the user's accounts on the computer, encrypted. |
 | `unlimitedStorage` | Protects the saved accounts and their encryption key from being evicted when disk space is low, and leaves enough room for the page data of several accounts. |
+| `tabGroups` | Optional, requested only when the user chooses “Ask me first” in the popup. The Muse extension shows the state of its task in the title of its tab group. Before a switch, the extension reads the titles of the tab groups to warn the user if a task that Muse is doing in this browser would be stopped. The titles are not saved, and no tab group is changed. |
 | Host permission `*://*.muse.ai/*` | The extension works only with muse.ai. It reads and sets its cookies, refreshes its tabs, reads the ID of the signed-in account from its home page, and asks for the usage of that account. `http` is included because Chrome handles cookies without the Secure attribute as `http`. Subdomains are included because the login uses them too. |
 
 **Remote code:** No, I am not using remote code. All code is inside the package. To ask for the usage, the extension searches the public scripts of muse.ai for the ID of a function. It reads them as text and never runs them.
@@ -47,6 +49,8 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 - Personally identifiable information: the account ID and the names that the user enters.
 - Authentication information: the muse.ai login cookies.
 - Website content: the page data that muse.ai keeps in localStorage, and the usage that muse.ai reports for the account.
+
+The titles of the tab groups, which are read only with the optional permission, are not saved and need no further type.
 
 None of the types fits the check whether the Muse extension is installed and on. The privacy policy names it.
 
@@ -64,10 +68,13 @@ Free of charge, visibility Public, all regions.
 
 ## Test instructions
 
-> You need two muse.ai accounts. The Muse extension is optional.
+At most 500 characters.
+
+> Needs two muse.ai accounts. The Muse extension is optional.
 >
-> 1. Open the extension and click "Agree and continue".
-> 2. Sign in to https://muse.ai with the first account. Open the extension, enter a name and click "Save account".
-> 3. Click "Add another account". The sign-in page opens. Sign in with the second account, open the extension again and save it.
-> 4. Open the extension and click the first account. The muse.ai tab opens the main chat of the first account. If the Muse extension is installed, it uses the first account too.
-> 5. Each account shows how much of its usage limit is left, the time until it resets and when this was checked. Point at an account for the details. The account whose limit resets soonest is at the top, unless you untick "Soonest reset first".
+> 1. Open the popup and click "Agree and continue".
+> 2. Sign in to https://muse.ai. In the popup, enter a name and click "Save account".
+> 3. Click "Add another account", sign in with the second account and save it too.
+> 4. Click the first account. muse.ai (and the Muse extension) now use it.
+> 5. Each row shows the usage left, time to the reset and last check.
+> 6. Optional: "Ask me first" (tabGroups) warns before a switch stops a Muse task.

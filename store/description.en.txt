@@ -1,5 +1,8 @@
 Switch between multiple Muse accounts in one click, on the website AND in the Muse extension at the same time, without logging out.
 
+NEW IN 2.2
+Ask first: if the side panel is busy with a task in your own Chrome, you can be warned before a change stops it.
+
 WHY IT IS DIFFERENT
 Tools that change the login of a single tab leave the extension behind: the tab is on your work profile, while the side panel still uses the personal one. This one moves both to the same account, together.
 
@@ -17,12 +20,19 @@ HOW TO START
 2. Choose "Add another account" and do the same with the next one.
 3. Click a name whenever you want to change.
 
-The side panel closes with each change. Press Alt+Shift+C to open it again. A browser task that is still running in it is stopped.
+The side panel closes with each change. Press Alt+Shift+C to open it again. A task that is working in your own Chrome is stopped; tasks on the remote computer are not.
 
 PRIVATE BY DESIGN
 Saved logins stay on your computer, encrypted with AES-256. No server, no tracking, no ads. The key is kept in the same Chrome profile, so please don't use it on a shared computer.
 
 FREE AND OPEN SOURCE
-Source code, help and ideas: https://github.com/sherman-yang/account-switcher-for-muse
+The source code is public under the MIT license.
+
+LIKE IT? HAVE AN IDEA?
+- Rate it and leave an honest review here in the store
+- Questions, problems, feedback or ideas: write them in the Support section of this page
+- Tell a friend with the Share button
+- Give it a star on GitHub: https://github.com/sherman-yang/account-switcher-for-muse
+I read every message. Thank you!
 
 Unofficial: not affiliated with, endorsed by or sponsored by Meta. Muse is a trademark of Meta.

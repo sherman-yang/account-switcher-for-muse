@@ -18,6 +18,7 @@
 - **没装 Muse 插件也能用：** 这时只切换网页。
 - **按 ID 识别账号：** muse.ai 更新登录后，仍能对应到原来的账号。
 - **安全切换：** 切换失败或中断时，会恢复到原来的账号。
+- **保护正在运行的任务：** 如果切换会中断 Muse 正在你的 Chrome 里做的任务，可以先问你。
 - **页面数据分开：** 每个账号保留自己的 muse.ai 页面数据。
 - **自动排序：** 额度最快重置的账号排在最前面。也可以拖动成你自己的顺序。
 - **只在本机并加密：** 保存的登录只留在你的电脑上，并用 AES-256 加密。没有服务器，也没有跟踪。
@@ -84,6 +85,19 @@ Chrome 会自动更新它。移除插件会删除已保存的账号。
 
 **切换时 Muse 侧边栏会关闭，需要你重新打开：** 按 Alt+Shift+C，或点 Muse 插件的图标。Chrome 不允许一个插件打开另一个插件的侧边栏，所以无法自动打开。
 
+### 避免任务被中断
+
+如果 Muse 正在通过它的插件操作你本机的 Chrome，切换会中断该任务，而且无法恢复。弹窗会问你一次想怎么处理：
+
+| 选择 | 结果 |
+| --- | --- |
+| **Ask me first**（先问我） | Chrome 会请你允许本插件查看标签页分组。之后，如果切换或 **Add another account** 会中断任务，弹窗会先提醒你。没有任务在运行时，直接切换 |
+| **Always switch**（直接切换） | 立即切换账号，任务会被中断，不会提醒 |
+
+以后随时可以用列表下方的 **Ask before stopping a Muse task** 更改。关闭后，这项权限会交还。Muse 插件已停用或没有安装时，不会显示这些内容，因为不会有任务被中断。
+
+在 Muse 远程电脑上运行的任务不会因切换而中断。
+
 ### 查看额度
 
 每个账号都有一个进度条和一段简短文字，例如 `72% left, 137.4 h, 3 h ago`：依次是剩余额度、距重置的时间，以及多久前检查的。鼠标指向账号可以看到准确时间。低于 20% 时进度条变为橙色。
@@ -104,7 +118,6 @@ Chrome 会自动更新它。移除插件会删除已保存的账号。
 
 ### 注意事项
 
-- 切换会中断 Muse 正在 Chrome 里执行的任务。
 - 不要在网站上退出登录，那可能让保存的登录失效。请改用 **Add another account**。
 - 登录时不要打开其他 muse.ai 页面，否则登录页可能提示 "Your login session expired"，需要刷新。
 - 如果看到 "This account isn’t saved yet"，先看 muse.ai 上显示的是哪个账号，再在 "Which account is this?" 下面点它的名称。选错会替换那个账号保存的登录。如果都不是，就用新名称保存。
@@ -128,6 +141,8 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 
 **额度。** 本插件的隐藏页面会加载 muse.ai 的 `robots.txt`，并调用网站设置页所用的同一个函数（`fetchSubscriptionAction`）。这个函数的 ID 会随网站新版本改变。插件会在网站的公开代码里查找它，只当作文本读取，从不运行。如果期间登录了另一个账号，就丢弃结果；读不到的数字绝不估算。切换优先：还没有发出请求的检查会被取消。
 
+**Muse 的任务。** Muse 插件会把它操作的标签页放进一个标签页分组。分组标题以任务状态符号开头（未完成时是 ⏳ ▶️ ⏸️，结束后是 ✅ ❌ ⏹️），以一个看不见的标记结尾。如果你选了 **Ask me first**，点账号时弹窗会读取标签页分组的标题，发现未完成的任务就提醒你。如果 Chrome 没有给出标题，也会提醒你。
+
 **登录。** Add another account 会在一个标签页里打开登录页，并卸载其他 muse.ai 标签页，等你打开时再加载。登录页会跳过建议账号列表。这份列表由 Muse 根据你的 Facebook、Instagram 和 Meta 登录生成，本插件不会改动它。
 
 **不会改动：** SessionShift 的数据（以 `__ext_` 开头的条目）、其他网站的登录和其他插件。使用独立 SessionShift 登录的 muse.ai 标签页账号不变。它会重新加载同一页面；如果显示的正是你要切走的账号，则打开首页。
@@ -137,6 +152,7 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 另见[隐私政策](PRIVACY.zh-CN.md)。
 
 - **你的同意：** 在弹窗里同意之前，不会读取或保存任何内容。如果插件以后要处理其他数据，弹窗会再次询问。在你同意之前，不会读取新的数据；你之前同意过的部分会继续：已保存的登录和页面数据仍会保持更新。
+- **标签页分组：** 只有选了 **Ask me first** 才会读取标题，而且只在你切换的那一刻读取，从不保存。
 - **保存什么：** 你输入的名称、账号 ID、muse.ai cookie、muse.ai 页面数据，以及每个账号的额度和检查时间。
 - **存在哪里：** 你电脑上的 `chrome.storage.local`。重启和更新插件后仍会保留，移除插件时会删除。
 - **加密：** 所有内容都用 AES-256-GCM 加密。密钥在你的电脑上生成，代码无法导出。它存放在插件的 IndexedDB 里，位于同一个 Chrome 配置文件中，所以能复制你整个配置文件的人或程序，仍可能使用保存的登录。不要在共用的电脑上使用本插件。
@@ -151,6 +167,7 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 | `scripting` | 在 muse.ai 页面里更换页面数据 |
 | `offscreen` | 在隐藏页面里查询额度；没有打开 muse.ai 标签页时，也在那里更换页面数据 |
 | `storage`、`unlimitedStorage` | 在你的电脑上保存账号 |
+| `tabGroups`（可选） | 发现 Muse 正在你的 Chrome 里做的任务。只有选择 **Ask me first** 时，Chrome 才会询问你 |
 
 ## 限制
 
@@ -159,6 +176,7 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
   - 如果无法从首页读取账号 ID，每次 cookie 更换后都要重新选择账号名称。
   - 额度来自网站的内部函数。如果它变了，额度会缺失，或一直显示旧的检查时间，但切换仍然正常。
   - 登录页依靠 `aymh_complete` 参数跳过建议账号。如果它不再有效，列表会重新出现，但仍可登录。
+  - 正在运行的任务是通过 Muse 标签页分组的标题发现的。如果它变了，就不会提醒。刚开始、还没有标签页的任务也发现不了。
 - 保存的登录在服务器端失效后，需要重新登录。之后保存的登录会随之更新。
 - 如果 muse.ai 标签页在另一个窗口的最前面，Chrome 无法卸载它，只会重新加载，这可能让登录页过期。登录前请关掉它。
 - 如果你在 muse.ai 上退出并登录另一个账号，它的页面数据会在下次加载 muse.ai 标签页时更换。如果是在侧边栏里这样做，又没有 muse.ai 标签页，就要等到下次切换时才更换。在此之前两个账号共用原账号的页面数据，这些数据之后仍归原账号。使用 **Add another account** 可以避免这种情况。
@@ -166,20 +184,24 @@ Muse 插件用 Chrome 共享的 muse.ai cookie 登录，并缓存结果。所以
 - muse.ai 的 IndexedDB 数据不会随账号切换。
 - 1.4.0 之前的版本保存的账号会在第一次启动时加密。Chrome 可能会在自己的文件里保留旧的可读副本，直到它自行清理。1.4.0 之前的版本无法读取加密后的账号。
 
+## 版本
+
+每个版本的新内容见[更新日志](CHANGELOG.zh-CN.md)。
+
 ## 开发
 
 本插件是纯 JavaScript，没有构建步骤。
 
 | 路径 | 内容 |
 | --- | --- |
-| `extension/` | 插件本身：后台、切换逻辑、额度、加密和弹窗 |
+| `extension/` | 插件本身：后台、切换逻辑、额度、运行中任务的提醒、加密和弹窗 |
 | `tests/` | 逻辑测试和端到端检查 |
 | `assets/` | 图标源文件和截图 |
 | `store/` | Chrome 应用商店的介绍资料、图片，以及生成图片和 ZIP 文件的脚本 |
 
 测试需要 Node.js 22 或更新版本。端到端检查还需要 `openssl` 和 Chrome for Testing，默认使用 Playwright 下载的浏览器（`npx playwright install chromium`），也可以用 `CHROME=/path/to/browser` 指定。检查使用临时配置和本地模拟的 muse.ai，不会用到你自己的账号。
 
-逻辑、额度、加密、故障情况和 Chrome 应用商店的规定：
+逻辑、额度、运行中的任务、加密、故障情况和 Chrome 应用商店的规定：
 
 ```bash
 node --test tests/*.test.mjs
@@ -210,6 +232,13 @@ node store/render-images.mjs
 ```bash
 store/package.sh
 ```
+
+## 支持这个项目
+
+- 给本仓库点个星。
+- 在 Chrome 应用商店[评分，并如实写下评价](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/reviews)。
+- 有问题、故障、反馈或想法，请写在[商店的“支持”区](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/support)。
+- 把[商店页面](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)分享给朋友。
 
 ## 参与贡献
 

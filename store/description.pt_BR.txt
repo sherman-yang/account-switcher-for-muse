@@ -1,5 +1,8 @@
 Troque entre várias contas do Muse com um clique, no site E na extensão do Muse ao mesmo tempo, sem sair da conta.
 
+NOVIDADES DA 2.2
+Perguntar antes: se houver uma tarefa em andamento no seu próprio Chrome, você pode receber um aviso antes que ela seja interrompida.
+
 POR QUE É DIFERENTE
 Ferramentas que mudam uma única aba não alcançam a extensão: a aba mostra um perfil e o painel lateral continua com outro. Esta leva os dois para o mesmo lugar.
 
@@ -17,12 +20,19 @@ COMO COMEÇAR
 2. Escolha "Add another account" e faça o mesmo com a próxima.
 3. Clique em um nome sempre que quiser trocar.
 
-O painel lateral fecha a cada troca. Pressione Alt+Shift+C para abri-lo de novo. Uma tarefa do navegador ainda ativa é interrompida.
+O painel lateral fecha a cada troca. Pressione Alt+Shift+C para abri-lo de novo. Só é interrompida uma tarefa que esteja usando o seu próprio Chrome. As tarefas no computador remoto não são.
 
 PRIVACIDADE
 Os logins salvos ficam no seu computador, criptografados com AES-256. Sem servidor, sem rastreamento e sem anúncios. A chave fica no mesmo perfil do Chrome, então não use em um computador compartilhado.
 
 GRATUITO E DE CÓDIGO ABERTO, INTERFACE EM INGLÊS
-Código, ajuda e ideias: https://github.com/sherman-yang/account-switcher-for-muse
+O código-fonte é público, com licença MIT.
+
+GOSTOU? TEM UMA IDEIA?
+- Dê uma nota e deixe uma avaliação sincera aqui na loja
+- Perguntas, problemas, comentários ou ideias: escreva na seção Suporte desta página
+- Conte a um amigo com o botão Compartilhar
+- Dê uma estrela no GitHub: https://github.com/sherman-yang/account-switcher-for-muse
+Leio todas as mensagens. Agradeço muito!
 
 Não oficial: sem afiliação, aprovação ou patrocínio da Meta. Muse é uma marca da Meta.

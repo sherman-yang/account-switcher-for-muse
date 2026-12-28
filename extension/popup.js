@@ -1,3 +1,4 @@
+import { museIsWorking, TAB_GROUPS } from './muse-tasks.js';
 import { describeUsage, soonestResetFirst } from './usage-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,7 +93,7 @@ function startDrag(row, press) {
 }
 
 const USAGE_REFRESH_MS = 30 * 1000;
-let shown = { accounts: [], activeId: null, sortByReset: true };
+let shown = { accounts: [], activeId: null, sortByReset: true, asksFirst: false };
 let usageStatus = null; // of the current account: 'checking', 'failed' or null
 let lastReading = 0;
 
@@ -171,14 +172,15 @@ function accountRow(account, isCurrent) {
   choose.style.setProperty('--avatar-text', text);
   choose.disabled = isCurrent;
   if (isCurrent) choose.setAttribute('aria-current', 'true');
-  choose.addEventListener('click', () =>
+  choose.addEventListener('click', async () => {
+    if (!(await mayStopTask(`Switching to ${account.name}`, 'Switch anyway'))) return;
     run('Switching…', 'switch', { id: account.id }, ({ muse }, { ended }) => {
       if (ended) return `The saved login for ${account.name} had ended. If muse.ai asks, sign in to it again.`;
       return muse === 'enabled'
         ? `Switched to ${account.name}. Press Alt+Shift+C to reopen Muse.`
         : `Switched to ${account.name}.`;
-    }),
-  );
+    });
+  });
 
   const remove = document.createElement('button');
   remove.type = 'button';
@@ -206,6 +208,52 @@ function accountRow(account, isCurrent) {
   return row;
 }
 
+// Asks the user first if a task of Muse would be stopped. Resolves to whether to go on.
+async function mayStopTask(action, goOn) {
+  if (!shown.asksFirst) return true;
+  setBusy(true);
+  // If Chrome doesn't tell, the user is asked too.
+  const working = await museIsWorking(chrome).catch((error) => {
+    console.error('[account-switcher] could not look for a task of Muse', error);
+    return null;
+  });
+  setBusy(false);
+  if (working === false) return true;
+  $('warning-title').textContent = working ? 'Muse is working in Chrome' : 'Muse may be working in Chrome';
+  $('warning-text').textContent = working
+    ? `${action} stops its task. The task can’t be resumed.`
+    : `${action} would stop its task. The task couldn’t be resumed.`;
+  $('stop-task').textContent = goOn;
+  $('main').hidden = true;
+  $('task-warning').hidden = false;
+  $('keep-task').focus();
+  const stop = await new Promise((resolve) => {
+    $('keep-task').onclick = () => resolve(false);
+    $('stop-task').onclick = () => resolve(true);
+  });
+  $('task-warning').hidden = true;
+  $('main').hidden = false;
+  if (!stop) await render(() => 'Nothing was changed.');
+  return stop;
+}
+
+// Saved before Chrome asks for the permission, because its window can close this popup.
+// Without the permission, the choice counts as “Always switch”.
+async function askFirst() {
+  const saving = send('askFirst', { on: true });
+  const allowed = await chrome.permissions.request(TAB_GROUPS).catch(() => false);
+  await saving;
+  if (allowed) return render();
+  await send('askFirst', { on: false });
+  return render(() => 'Chrome didn’t allow it, so a switch won’t ask first.');
+}
+
+async function alwaysSwitch() {
+  await send('askFirst', { on: false });
+  await chrome.permissions.remove(TAB_GROUPS).catch(() => {});
+  await render();
+}
+
 // One click for an account that is in the list but can't be recognized yet.
 function knownName({ name }) {
   const button = document.createElement('button');
@@ -216,7 +264,7 @@ function knownName({ name }) {
 }
 
 async function render(message, failure) {
-  const state = await send('state');
+  const [state, allowed] = await Promise.all([send('state'), chrome.permissions.contains(TAB_GROUPS).catch(() => false)]);
   setBusy(false);
   if (!state.ok) {
     $('status').textContent = 'Couldn’t load';
@@ -237,12 +285,17 @@ async function render(message, failure) {
   $('status').textContent = message?.(state) ?? statusText(state);
   lastReading += 1; // an answer that is still on its way is for the rows before
   usageStatus = null;
-  shown = state;
+  const withMuse = state.muse === 'enabled';
+  shown = { ...state, asksFirst: withMuse && state.askFirst === true && allowed };
   $('accounts').replaceChildren(
     ...inOrder().map((account) => accountRow(account, account.id === state.activeId)),
   );
   $('by-reset').checked = state.sortByReset;
   $('sorting').hidden = state.accounts.length < 2;
+  // Without the Muse extension, there is no task that a switch could stop.
+  $('task-question').hidden = !withMuse || state.askFirst !== null;
+  $('asking').hidden = !withMuse || state.askFirst === null;
+  $('ask-first').checked = shown.asksFirst;
   $('save').hidden = !state.signedIn || state.activeId !== null;
   const candidates = state.accounts.filter((account) => !account.identified);
   $('known').hidden = candidates.length === 0;
@@ -283,9 +336,18 @@ $('save').addEventListener('submit', async (event) => {
 
 $('agree').addEventListener('click', () => run('Starting…', 'agree'));
 
-$('add').addEventListener('click', () =>
-  run('Opening the sign-in page…', 'addAnother', {}, () => 'Sign in on muse.ai, then come back here to save it.'),
-);
+$('add').addEventListener('click', async () => {
+  // Muse is restarted only if an account is signed in.
+  if (shown.signedIn && !(await mayStopTask('Adding another account', 'Continue anyway'))) return;
+  run('Opening the sign-in page…', 'addAnother', {}, () => 'Sign in on muse.ai, then come back here to save it.');
+});
+
+$('choose-ask').addEventListener('click', askFirst);
+$('choose-switch').addEventListener('click', alwaysSwitch);
+$('ask-first').addEventListener('change', async ({ target }) => {
+  await (target.checked ? askFirst() : alwaysSwitch());
+  target.focus();
+});
 
 $('by-reset').addEventListener('change', async ({ target }) => {
   await send('sortByReset', { on: target.checked });

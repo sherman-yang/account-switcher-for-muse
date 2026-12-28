@@ -317,6 +317,11 @@ async function main() {
     fs.readFileSync(code, 'utf8').replace('jnakhhjmpmoohbjgfccbccfoifnmbdjd', extensionId(museDir)),
   );
 
+  // Chrome's question about the optional permission can't be answered from here, so it is given at once.
+  const manifestFile = path.join(switcherDir, 'manifest.json');
+  const { optional_permissions: optional, ...manifest } = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  fs.writeFileSync(manifestFile, JSON.stringify({ ...manifest, permissions: [...manifest.permissions, ...optional] }, null, 2));
+
   const profile = path.join(work, 'profile');
   const launch = () => spawn(
     findBrowser(),
@@ -678,6 +683,101 @@ async function main() {
       await sleep(500);
       await choose('A');
       assert.equal(await webUser(), 'A');
+    });
+
+    if (!withMuse) await check('says nothing about tasks without the Muse extension', async () => {
+      await refresh();
+      for (const id of ['task-question', 'asking', 'task-warning']) assert.equal(await shown(id), false, id);
+    });
+
+    // A click that counts as one of the user, which Chrome wants for a permission.
+    const press = async (selector) => {
+      await popup.call('Runtime.evaluate', { userGesture: true, expression: `document.querySelector('${selector}').click()` });
+      await sleep(300);
+    };
+    if (withMuse) await check('asks once whether to warn before a task of Muse is stopped', async () => {
+      await refresh();
+      assert.equal(await shown('task-question'), true);
+      await refresh(); // closed without an answer
+      assert.equal(await shown('task-question'), true);
+      assert.equal(await shown('asking'), false);
+      // The user refuses the permission.
+      await popup.eval(`void Object.assign(chrome.permissions, { request: async () => false })`);
+      await press('#choose-ask');
+      assert.match(await text('status'), /didn’t allow it/);
+      assert.equal(await stored('askFirst'), false);
+      await refresh();
+      assert.equal(await shown('task-question'), false);
+      assert.equal(await shown('asking'), true);
+      assert.equal(await popup.eval(`document.getElementById('ask-first').checked`), false);
+      // The user changes the setting and allows it.
+      await press('#ask-first');
+      await idle();
+      assert.equal(await popup.eval(`document.getElementById('ask-first').checked`), true);
+      assert.equal(await stored('askFirst'), true);
+    });
+
+    if (withMuse) await check('warns before a switch stops a task of Muse, and only then', async () => {
+      const taskTab = await popup.eval(`chrome.tabs.create({ url: 'about:blank', active: false }).then(({ id }) => id)`);
+      const taskGroup = await popup.eval(`chrome.tabs.group({ tabIds: [${taskTab}] })`);
+      const group = (title) => popup.eval(`chrome.tabGroups.update(${taskGroup}, { title: ${JSON.stringify(title)} }).then(() => 1)`);
+      const mark = '\u2060\uFE09\uFE0D\uFE00\uFE0A';
+      const start = async (name) => {
+        await refresh();
+        const index = await popup.eval(`[...document.querySelectorAll('.account')].findIndex((button) => button.textContent === '${name}')`);
+        await press(`li:nth-child(${index + 1}) .account`);
+      };
+      const enabled = () => popup.eval(`chrome.management.get('${museId}').then((muse) => muse.enabled)`);
+      await choose('A');
+      await group(`▶️ Muse${mark}`);
+
+      await start('B');
+      assert.equal(await shown('task-warning'), true);
+      assert.equal(await shown('main'), false);
+      assert.equal(await text('warning-title'), 'Muse is working in Chrome');
+      assert.equal(await text('warning-text'), 'Switching to B stops its task. The task can’t be resumed.');
+      assert.equal(await popup.eval('document.activeElement.id'), 'keep-task');
+      assert.equal(await webUser(), 'A');
+      await click('#keep-task');
+      assert.equal(await shown('task-warning'), false);
+      assert.equal(await text('status'), 'Nothing was changed.');
+      assert.equal(await webUser(), 'A');
+      assert.equal(await enabled(), true);
+
+      await press('#add');
+      assert.equal(await text('warning-text'), 'Adding another account stops its task. The task can’t be resumed.');
+      await click('#keep-task');
+      assert.equal(await webUser(), 'A');
+
+      await start('B');
+      await click('#stop-task');
+      assert.equal(await webUser(), 'B');
+      assert.equal(await museUser(), 'B');
+
+      for (const [title, name] of [[`✅ Muse${mark}`, 'A'], ['▶️ Videos', 'B']]) {
+        await group(title);
+        await choose(name);
+        assert.equal(await shown('task-warning'), false, title);
+        assert.equal(await webUser(), name, title);
+      }
+
+      // Chrome doesn't tell.
+      await refresh();
+      await popup.eval(`void Object.assign(chrome.tabGroups, { query: async () => { throw new Error('no') } })`);
+      const index = await popup.eval(`[...document.querySelectorAll('.account')].findIndex((button) => button.textContent === 'A')`);
+      await press(`li:nth-child(${index + 1}) .account`);
+      assert.equal(await text('warning-title'), 'Muse may be working in Chrome');
+      await click('#keep-task');
+
+      // “Always switch”
+      await group(`⏸️ Muse${mark}`);
+      await refresh();
+      await press('#ask-first');
+      await idle();
+      assert.equal(await stored('askFirst'), false);
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+      await popup.eval(`chrome.tabs.remove(${taskTab})`);
     });
 
     await check('restores every cookie exactly as it was', async () => {

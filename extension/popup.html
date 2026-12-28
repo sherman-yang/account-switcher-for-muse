@@ -34,23 +34,50 @@
         <a href="https://github.com/sherman-yang/account-switcher-for-muse/blob/main/PRIVACY.md" target="_blank">Privacy policy</a>
       </p>
     </section>
-    <ul id="accounts" aria-label="Saved accounts"></ul>
-    <label id="sorting" title="Untick this to drag the accounts into your own order." hidden>
-      <input id="by-reset" type="checkbox" />Soonest reset first
-    </label>
-    <form id="save" hidden>
-      <div id="known" hidden>
-        <p id="known-label">Which account is this?</p>
-        <div id="known-names" role="group" aria-labelledby="known-label"></div>
+    <section id="task-warning" role="alertdialog" aria-labelledby="warning-title" aria-describedby="warning-text" hidden>
+      <h2 id="warning-title"></h2>
+      <p id="warning-text"></p>
+      <div class="choices">
+        <button id="keep-task" type="button">Cancel</button>
+        <button id="stop-task" type="button">Switch anyway</button>
       </div>
-      <label for="name">Name this account</label>
-      <input id="name" type="text" placeholder="e.g. Work" maxlength="40" autocomplete="off" />
-      <button id="save-button" type="submit">Save account</button>
-    </form>
-    <button id="add" type="button" hidden>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg><span id="add-label">Add another account</span>
-    </button>
-    <p id="note"></p>
+    </section>
+    <div id="main">
+      <section id="task-question" aria-labelledby="question-title" hidden>
+        <h2 id="question-title">If Muse is using Chrome when you switch accounts</h2>
+        <p>A switch stops a task that Muse is doing in this browser, and the task can’t be resumed.</p>
+        <div class="choices">
+          <button id="choose-ask" type="button">Ask me first</button>
+          <button id="choose-switch" type="button">Always switch</button>
+        </div>
+        <p class="small">
+          To notice such a task, “Ask me first” reads the titles of your tab groups when you switch. Chrome will ask you to
+          allow that. The titles are not saved.
+        </p>
+      </section>
+      <ul id="accounts" aria-label="Saved accounts"></ul>
+      <div id="options">
+        <label id="sorting" title="Untick this to drag the accounts into your own order." hidden>
+          <input id="by-reset" type="checkbox" />Soonest reset first
+        </label>
+        <label id="asking" title="Warns you before a switch stops a task that Muse is doing in this browser." hidden>
+          <input id="ask-first" type="checkbox" />Ask before stopping a Muse task
+        </label>
+      </div>
+      <form id="save" hidden>
+        <div id="known" hidden>
+          <p id="known-label">Which account is this?</p>
+          <div id="known-names" role="group" aria-labelledby="known-label"></div>
+        </div>
+        <label for="name">Name this account</label>
+        <input id="name" type="text" placeholder="e.g. Work" maxlength="40" autocomplete="off" />
+        <button id="save-button" type="submit">Save account</button>
+      </form>
+      <button id="add" type="button" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg><span id="add-label">Add another account</span>
+      </button>
+      <p id="note"></p>
+    </div>
     <template id="trash">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5M9.3 7v3.5" /></svg>
     </template>

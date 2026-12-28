@@ -61,13 +61,20 @@ test('images have the required sizes', () => {
 
 test('every permission is justified, and none that is not requested', () => {
   const rows = [...listing.matchAll(/^\| (?:Host permission )?`([^`]+)` \| (.+) \|$/gm)].map((match) => match[1]);
-  assert.deepEqual(rows.sort(), [...manifest.permissions, ...manifest.host_permissions].sort());
+  assert.deepEqual(rows.sort(), [...manifest.permissions, ...manifest.optional_permissions, ...manifest.host_permissions].sort());
 });
 
 test('the listing leads to the repository', () => {
   assert.equal(manifest.homepage_url, repository);
   assert.ok(listing.includes(`| Homepage URL | \`${repository}\` |`));
-  assert.ok(listing.includes(`| Support URL | \`${repository}/issues\` |`));
+  // With an address there, the store page has no support section of its own.
+  assert.match(listing, /^\| Support URL \| Empty,/m);
+});
+
+test('the test instructions fit', () => {
+  const lines = listing.split('## Test instructions')[1].match(/^>.*$/gm).map((line) => line.replace(/^> ?/, ''));
+  assert.ok(lines.length > 5);
+  assert.ok(lines.join('\n').length <= 500);
 });
 
 test('all code is in the package', () => {
