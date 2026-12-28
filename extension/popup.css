@@ -299,6 +299,26 @@ input {
   background: var(--surface);
 }
 
+#sorting {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin: 0 2px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+#by-reset {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
 input::placeholder {
   color: var(--muted);
 }

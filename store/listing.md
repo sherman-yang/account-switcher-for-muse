@@ -54,7 +54,7 @@ None of the types fits the check whether the Muse extension is installed and on.
 
 All three certifications apply: the data is not sold or transferred to third parties, it is not used for anything but the single purpose, and it is not used to determine creditworthiness or for lending.
 
-**Consent:** before anything is read or saved, the popup lists this data and asks the user to agree.
+**Consent:** before anything is read or saved, the popup lists this data and asks the user to agree. After an update that handles other data, it asks again, and the new data is not read before that.
 
 **Privacy policy URL:** `https://github.com/sherman-yang/account-switcher-for-muse/blob/main/PRIVACY.md`
 
@@ -70,4 +70,4 @@ Free of charge, visibility Public, all regions.
 > 2. Sign in to https://muse.ai with the first account. Open the extension, enter a name and click "Save account".
 > 3. Click "Add another account". The sign-in page opens. Sign in with the second account, open the extension again and save it.
 > 4. Open the extension and click the first account. The muse.ai tab opens the main chat of the first account. If the Muse extension is installed, it uses the first account too.
-> 5. Each account shows how much of its usage limit is left, the time until it resets and when this was checked. Point at an account for the details.
+> 5. Each account shows how much of its usage limit is left, the time until it resets and when this was checked. Point at an account for the details. The account whose limit resets soonest is at the top, unless you untick "Soonest reset first".

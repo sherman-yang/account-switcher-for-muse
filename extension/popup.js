@@ -1,4 +1,4 @@
-import { describeUsage } from './usage-text.js';
+import { describeUsage, soonestResetFirst } from './usage-text.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -92,7 +92,7 @@ function startDrag(row, press) {
 }
 
 const USAGE_REFRESH_MS = 30 * 1000;
-let shown = { accounts: [], activeId: null };
+let shown = { accounts: [], activeId: null, sortByReset: true };
 let usageStatus = null; // of the current account: 'checking', 'failed' or null
 let lastReading = 0;
 
@@ -113,6 +113,19 @@ function showAllUsage() {
   }
 }
 
+const inOrder = () => (shown.sortByReset ? soonestResetFirst(shown.accounts) : shown.accounts);
+
+// Sorts the rows again after a reading. They stay where they are when the order is right.
+function sortRows() {
+  const list = $('accounts');
+  const rows = [...list.children];
+  const sorted = inOrder().map(({ id }) => rows.find((row) => row.dataset.id === id));
+  if (sorted.every((row, i) => row === rows[i])) return;
+  const focused = document.activeElement;
+  list.append(...sorted);
+  if (list.contains(focused)) focused.focus();
+}
+
 // Brings the usage of the current account up to date, while the popup stays usable.
 async function readUsage() {
   if (!shown.activeId) return;
@@ -125,19 +138,21 @@ async function readUsage() {
   const account = shown.accounts.find((candidate) => candidate.id === id);
   if (account && usage) account.usage = usage;
   showAllUsage();
+  sortRows();
 }
 
 function accountRow(account, isCurrent) {
   const row = document.createElement('li');
   row.dataset.id = account.id;
   row.addEventListener('pointerdown', (event) => {
+    if (shown.sortByReset) return;
     if (event.button === 0 && event.pointerType === 'mouse' && !event.target.closest('.remove')) startDrag(row, event);
   });
   // The same with the keyboard.
   row.addEventListener('keydown', async (event) => {
     const up = event.key === 'ArrowUp';
     const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
-    if (!event.altKey || !(up || event.key === 'ArrowDown') || !neighbor) return;
+    if (shown.sortByReset || !event.altKey || !(up || event.key === 'ArrowDown') || !neighbor) return;
     event.preventDefault();
     if (up) neighbor.before(row);
     else neighbor.after(row);
@@ -214,6 +229,8 @@ async function render(message, failure) {
   $('error').hidden = !error;
   $('consent').hidden = !state.needsConsent;
   if (state.needsConsent) {
+    $('consent-new').hidden = state.isUpdate;
+    $('consent-update').hidden = !state.isUpdate;
     $('status').textContent = 'One click between your accounts';
     return;
   }
@@ -222,8 +239,10 @@ async function render(message, failure) {
   usageStatus = null;
   shown = state;
   $('accounts').replaceChildren(
-    ...state.accounts.map((account) => accountRow(account, account.id === state.activeId)),
+    ...inOrder().map((account) => accountRow(account, account.id === state.activeId)),
   );
+  $('by-reset').checked = state.sortByReset;
+  $('sorting').hidden = state.accounts.length < 2;
   $('save').hidden = !state.signedIn || state.activeId !== null;
   const candidates = state.accounts.filter((account) => !account.identified);
   $('known').hidden = candidates.length === 0;
@@ -267,6 +286,12 @@ $('agree').addEventListener('click', () => run('Starting…', 'agree'));
 $('add').addEventListener('click', () =>
   run('Opening the sign-in page…', 'addAnother', {}, () => 'Sign in on muse.ai, then come back here to save it.'),
 );
+
+$('by-reset').addEventListener('change', async ({ target }) => {
+  await send('sortByReset', { on: target.checked });
+  await render();
+  target.focus();
+});
 
 // Keeps the times right while the popup stays open.
 setInterval(showAllUsage, USAGE_REFRESH_MS);

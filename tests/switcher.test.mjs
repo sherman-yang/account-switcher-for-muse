@@ -401,7 +401,7 @@ test('reads and saves nothing before the user has agreed', async () => {
   const fetchPage = async () => assert.fail('no page may be requested');
   const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage });
   await switcher.recover();
-  assert.deepEqual(await switcher.handle({ type: 'state' }), { ok: true, needsConsent: true, lastError: null });
+  assert.deepEqual(await switcher.handle({ type: 'state' }), { ok: true, needsConsent: true, isUpdate: false, lastError: null });
   await switcher.onCookieChanged({ cookie: chrome.jar[0], removed: false, cause: 'explicit' });
   await switcher.onPageLoaded({ id: 1, url: 'https://muse.ai/' });
   assert.deepEqual(chrome.store, {});

@@ -26,11 +26,18 @@
       <p>It is used only for that and is sent only to muse.ai. The developer never receives it.</p>
       <button id="agree" type="button">Agree and continue</button>
       <p class="small">
-        Nothing is saved until you agree. If you don’t, just close this window.
+        <span id="consent-new">Nothing is saved until you agree. If you don’t, just close this window.</span>
+        <span id="consent-update" hidden>
+          The usage is new and isn’t read until you agree. As you agreed before, your saved logins and page data are
+          still kept up to date. To stop that, remove the extension.
+        </span>
         <a href="https://github.com/sherman-yang/account-switcher-for-muse/blob/main/PRIVACY.md" target="_blank">Privacy policy</a>
       </p>
     </section>
     <ul id="accounts" aria-label="Saved accounts"></ul>
+    <label id="sorting" title="Untick this to drag the accounts into your own order." hidden>
+      <input id="by-reset" type="checkbox" />Soonest reset first
+    </label>
     <form id="save" hidden>
       <div id="known" hidden>
         <p id="known-label">Which account is this?</p>

@@ -10,6 +10,8 @@ The extension switches between your own muse.ai accounts and shows how much of i
 
 Before the extension reads or saves anything, its popup lists the data and asks you to agree. If you don't agree, nothing is read or saved.
 
+If an update handles other data, the popup asks again. Until you agree, the new data is not read. What you agreed to before continues: your saved logins and page data are kept up to date. To stop that, remove the extension. The usage limits were added in version 2.0.
+
 ## What the extension handles
 
 | Data | Why |
@@ -18,7 +20,7 @@ Before the extension reads or saves anything, its popup lists the data and asks 
 | The ID of your muse.ai account | To recognize which account is signed in |
 | Page data that muse.ai keeps in your browser (localStorage), which can include settings and drafts | To keep the page data of your accounts apart |
 | How much of its usage limit each account has used, when the limit resets, and when this was checked | To show it in the list |
-| The names that you give your accounts | To show them in the list |
+| The names that you give your accounts, and how you sort them | To show them in the list |
 | The addresses of your open muse.ai tabs | To refresh those tabs after a switch. They are not saved |
 | Whether the Muse extension is installed and turned on | To turn it off and on again in a switch, so that it uses the new account. Whether it was on is saved only until the switch is finished |
 

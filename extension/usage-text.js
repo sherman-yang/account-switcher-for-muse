@@ -1,4 +1,4 @@
-// The texts of the popup about the usage of an account.
+// The texts of the popup about the usage of an account, and the order by its reset.
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -16,6 +16,13 @@ function since(ms) {
 
 const exact = (time) =>
   new Date(time).toLocaleString('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// The accounts whose limit resets soonest come first. Those without a coming reset
+// (unknown, already passed, or no limit) follow, in the order that they had.
+export function soonestResetFirst(accounts, now = Date.now()) {
+  const reset = ({ usage }) => (usage?.resetsAt > now ? usage.resetsAt : Infinity);
+  return accounts.toSorted((a, b) => (reset(a) === reset(b) ? 0 : reset(a) - reset(b)));
+}
 
 // `status` is 'checking' or 'failed' while the account is read or after that didn't work.
 // Returns the short text, the lines with all details, and for the bar the percentage

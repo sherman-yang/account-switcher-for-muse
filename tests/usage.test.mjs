@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSwitcher } from '../extension/switcher.js';
-import { describeUsage } from '../extension/usage-text.js';
+import { describeUsage, soonestResetFirst } from '../extension/usage-text.js';
 
 const { readUsageAnswer, requestUsage } = globalThis.museUsage;
 const HOUR = 60 * 60 * 1000;
@@ -80,7 +80,7 @@ async function setUp({ consent = 2 } = {}) {
       return { ok: !world.brokenScripts, status: world.brokenScripts ? 503 : 200, text: async () => code };
     }
     await world.home();
-    const data = user() ? `{\\"viewerId\\":\\"${user().charCodeAt(0)}\\"}` : '';
+    const data = user() && !world.ended ? `{\\"viewerId\\":\\"${user().charCodeAt(0)}\\"}` : '';
     return { ok: true, text: async () => `<script src="/_next/static/chunks/other.js"></script><script src="/_next/static/chunks/usage.js"></script>${data}` };
   };
   const switcher = createSwitcher(chrome, { vault: area, settleMs: 0, signOutMs: 0, pageTimeoutMs: 40, fetchPage });
@@ -158,6 +158,45 @@ test('waits an hour when the website no longer has the function', async () => {
   world.store.usageAction.at -= HOUR;
   world.action = ACTION;
   assert.equal((await send('usage')).usage.percentUsed, 82);
+});
+
+test('an account whose login has ended does not stop the readings of the others', async () => {
+  const { world, send } = await setUp();
+  // The sign-in page names no account and doesn't have the function.
+  Object.assign(world, { ended: true, action: null });
+  assert.equal((await send('usage')).failed, true);
+  assert.equal(world.store.usageAction ?? null, null);
+  Object.assign(world, { ended: false, action: ACTION });
+  assert.equal((await send('usage')).usage.percentUsed, 82);
+});
+
+test('a reading that was ended early never opens the hidden page', async () => {
+  const { world, send } = await setUp();
+  await send('usage');
+  // End it at every point on the way.
+  for (let steps = 0; steps < 80; steps += 1) {
+    delete world.store.accounts.at(-1).usage;
+    world.hidden.length = 0;
+    world.requests.length = 0;
+    const reading = send('usage');
+    for (let step = 0; step < steps; step += 1) await null;
+    const opened = world.hidden.includes('IFRAME_SCRIPTING');
+    const next = send('state');
+    await Promise.all([reading, next]);
+    if (!opened) assert.equal(world.hidden.includes('IFRAME_SCRIPTING'), false, `ended after ${steps} steps`);
+  }
+});
+
+test('sorting does not hide why a switch failed', async () => {
+  const { world, send, account } = await setUp();
+  const failed = await send('switch', { id: 'gone' });
+  assert.equal(failed.ok, false);
+  await send('reorder', { ids: [account('B').id, account('A').id] });
+  await send('sortByReset', { on: false });
+  assert.equal((await send('state')).lastError, failed.error);
+  assert.equal(world.badge, '!');
+  await send('switch', { id: account('A').id });
+  assert.equal((await send('state')).lastError, null);
 });
 
 test('tries again at once after a failure of the network', async () => {
@@ -248,7 +287,8 @@ test('asks nothing without a saved account that is signed in', async () => {
 test('asks to agree again after an update, and keeps the accounts', async () => {
   const { world, switcher, send, account } = await setUp();
   world.store.consent = 1;
-  assert.equal((await send('state')).needsConsent, true);
+  const { needsConsent, isUpdate } = await send('state');
+  assert.deepEqual([needsConsent, isUpdate], [true, true]);
   assert.equal((await send('usage')).ok, false);
   assert.deepEqual(world.requests, []);
   assert.equal(world.badge, '');
@@ -342,6 +382,36 @@ test('never shows a percentage after the reset or without a reading', () => {
     assert.equal(result.left, null);
   }
   assert.equal(describeUsage({ unlimited: true, checkedAt: now - HOUR }, { now }).text, 'unlimited, 1 h ago');
+});
+
+test('sorts by the soonest reset, and puts accounts without one last', () => {
+  const account = (name, value) => ({ name, usage: value });
+  const accounts = [
+    account('not checked', null),
+    account('late', usage(0, 100 * HOUR, 0)),
+    account('unlimited', { unlimited: true, checkedAt: now }),
+    account('soon', usage(100, HOUR, 50 * HOUR)),
+    account('passed', usage(10, -HOUR, 50 * HOUR)),
+    account('middle', usage(50, 9 * HOUR, 0)),
+  ];
+  const before = [...accounts];
+  const names = soonestResetFirst(accounts, now).map(({ name }) => name);
+  assert.deepEqual(names, ['soon', 'middle', 'late', 'not checked', 'unlimited', 'passed']);
+  assert.deepEqual(accounts, before);
+});
+
+test('sorting by the reset is on until it is turned off, and keeps the own order', async () => {
+  const { world, send, account } = await setUp();
+  assert.equal((await send('state')).sortByReset, true);
+  const ids = [account('B').id, account('A').id];
+  await send('reorder', { ids });
+  await send('sortByReset', { on: false });
+  const state = await send('state');
+  assert.equal(state.sortByReset, false);
+  assert.deepEqual(state.accounts.map(({ id }) => id), ids);
+  await send('sortByReset', { on: true });
+  assert.deepEqual(world.store.accounts.map(({ id }) => id), ids);
+  assert.equal((await send('state')).sortByReset, true);
 });
 
 test('the bar changes color below 20%', () => {

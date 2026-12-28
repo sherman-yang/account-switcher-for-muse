@@ -48,6 +48,7 @@ const CONSENT_LOGINS = 1;
 const EMPTY_STATE = {
   consent: null,
   accounts: [], // [{ id, name, viewerId, cookies, pageStorage, savedAt, usage }]
+  sortByReset: true, // whether the popup sorts by the reset, instead of the order of `accounts`
   activeId: null, // the saved account that Chrome is signed in to, if known
   expected: null, // { id, until }: the account just switched to, if its saved login had ended
   pageStorageOwner: null, // the account that muse.ai's localStorage belongs to
@@ -400,6 +401,7 @@ export function createSwitcher(
   // `signal` ends the wait.
   async function withHiddenPage(details, use, signal) {
     await closeHiddenPage(); // left over from work that was cut off
+    if (signal?.aborted) return undefined;
     const giveUp = new Promise((resolve) => {
       setTimeout(resolve, pageTimeoutMs);
       signal?.addEventListener('abort', () => resolve());
@@ -455,7 +457,8 @@ export function createSwitcher(
   // ---- usage ---------------------------------------------------------------
 
   // Reads the code of the website, as text only, until it finds the ID of the function
-  // that tells the usage. Returns null when the website doesn't have it any more.
+  // that tells the usage. Returns null when the website doesn't have it any more, and
+  // throws when that can't be told.
   async function findUsageAction(signal) {
     // Not cut off by `signal`, because the answer can hold a renewed login.
     const home = await fetchPage(`${ORIGIN}/`, {
@@ -465,7 +468,10 @@ export function createSwitcher(
       signal: AbortSignal.timeout(pageTimeoutMs),
     });
     if (!home.ok) throw new Error(`the home page answered ${home.status}`);
-    const paths = [...new Set((await home.text()).match(SCRIPT_PATH))];
+    const page = await home.text();
+    // The sign-in page never has the function, so it says nothing about the website.
+    if (page.search(VIEWER_ID) < 0) throw new Error('the home page shows no account');
+    const paths = [...new Set(page.match(SCRIPT_PATH))];
     signal.throwIfAborted();
     const found = new AbortController();
     const stop = AbortSignal.any([signal, found.signal, AbortSignal.timeout(pageTimeoutMs)]);
@@ -676,7 +682,11 @@ export function createSwitcher(
 
     async state() {
       const state = await load();
-      if (!agreed(state)) return { needsConsent: true, lastError: state.lastError };
+      if (!agreed(state)) {
+        // Someone who agreed to an older notice: the logins are still kept up to date.
+        const isUpdate = agreedToLogins(state);
+        return { needsConsent: true, isUpdate, lastError: state.lastError };
+      }
       const current = await recognize(state);
       const signedIn = isSignedIn(await readCookies());
       // The first tab only, because the popup is waiting.
@@ -689,6 +699,7 @@ export function createSwitcher(
           identified: Boolean(viewerId),
           usage,
         })),
+        sortByReset: state.sortByReset,
         activeId: current?.id ?? null,
         signedIn,
         muse: muse ? (muse.enabled ? 'enabled' : 'disabled') : 'missing',
@@ -794,6 +805,11 @@ export function createSwitcher(
       return {};
     },
 
+    async sortByReset({ on }) {
+      await patch({ sortByReset: Boolean(on) });
+      return {};
+    },
+
     async remove({ id }) {
       const state = await load();
       const removed = state.accounts.find((account) => account.id === id);
@@ -831,7 +847,8 @@ export function createSwitcher(
           if (message.type === 'state') return { ok: true, ...(await action(message)) };
           // It is not something that the user asked for, so it leaves the last error alone.
           if (message.type === 'usage') return { ok: true, ...(await action(message, reading.signal)) };
-          await report(null);
+          // Sorting can follow a switch that failed, and must not hide why it did.
+          if (!['reorder', 'sortByReset'].includes(message.type)) await report(null);
           return { ok: true, ...(await action(message)) };
         } catch (error) {
           const expected = error instanceof SwitchError || error instanceof VaultError;

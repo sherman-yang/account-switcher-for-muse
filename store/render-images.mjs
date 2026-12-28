@@ -27,10 +27,11 @@ fs.writeFileSync(
   path.join(work, 'popup/stub.js'),
   `const names = { list: ['Personal', 'Work', 'Testing'], save: ['Personal'], consent: [] }[location.hash.slice(1)];
 const hours = (count) => Date.now() + count * 60 * 60 * 1000;
-const usage = [[28, 137.45, 0], [82, 62.55, -3.5], [45, 90.25, -1.5]].map(([percentUsed, reset, checked]) => ({ percentUsed, resetsAt: hours(reset), checkedAt: hours(checked) }));
+const usage = [[28, 37.45, 0], [82, 62.55, -3.5], [45, 90.25, -1.5]].map(([percentUsed, reset, checked]) => ({ percentUsed, resetsAt: hours(reset), checkedAt: hours(checked) }));
 const reply = {
   ok: true, signedIn: true, muse: 'enabled', lastError: null,
   needsConsent: location.hash === '#consent',
+  sortByReset: true,
   activeId: location.hash === '#list' ? '0' : null,
   accounts: names.map((name, i) => ({ id: String(i), name, identified: true, usage: usage[i] })),
 };
@@ -101,7 +102,7 @@ const images = {
   'store/images/5-private.png': [1280, 800, 1, screenshot('Encrypted, and only on your computer', 'No server, no tracking, no ads.', frame('list', 1.24), dark)],
   'store/images/promo-small.png': [440, 280, 1, base(440, 280, banner, artwork(120))],
   'store/images/promo-marquee.png': [1400, 560, 1, base(1400, 560, `${banner} body { gap: 110px; color: #fff } h1 { font-size: 78px; line-height: 1.1; letter-spacing: -2px }`, `${artwork(210)}<h1>Account<br>Switcher</h1>`)],
-  'assets/screenshot.png': [470, 300, 2, null],
+  'assets/screenshot.png': [470, 332, 2, null],
 };
 
 try {

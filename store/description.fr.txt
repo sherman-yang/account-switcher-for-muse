@@ -10,7 +10,7 @@ CE QUE VOUS OBTENEZ
 - En cas de problème, votre connexion précédente revient
 - Les réglages de page restent séparés pour chaque profil
 - Affiche l’utilisation restante de chaque profil et la date de remise à zéro
-- Liste à trier par glisser-déposer, en mode clair ou sombre
+- La remise à zéro la plus proche en premier, ou votre ordre par glisser-déposer
 
 POUR COMMENCER
 1. Connectez-vous à muse.ai, ouvrez la fenêtre de l’outil et enregistrez le compte sous un nom.

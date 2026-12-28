@@ -10,7 +10,7 @@ WHAT YOU GET
 - Your previous login comes back if anything goes wrong
 - Page settings are kept apart for each profile
 - See how much usage each profile has left and when it resets
-- Drag to sort the list, in light or dark mode
+- The soonest reset comes first, or drag to your own order
 
 HOW TO START
 1. Sign in on muse.ai, open the popup and save the account under a name.

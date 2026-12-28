@@ -580,6 +580,22 @@ async function main() {
       assert.deepEqual(await accounts(), before);
     });
 
+    await check('asks again after an update, and says what goes on until then', async () => {
+      const setConsent = (consent) => popup.eval(`${openVault}.then((vault) => vault.set({ consent: ${consent} })).then(() => 1)`);
+      const asked = website.usageRequests.length;
+      await setConsent(1);
+      await refresh();
+      assert.deepEqual([await shown('consent'), await shown('consent-new'), await shown('consent-update')], [true, false, true]);
+      assert.equal(website.usageRequests.length, asked);
+      await click('#agree');
+      assert.equal(await text('status'), 'Signed in as B');
+      await setConsent(null);
+      await refresh();
+      assert.deepEqual([await shown('consent-new'), await shown('consent-update')], [true, false]);
+      await click('#agree');
+      assert.equal(await text('status'), 'Signed in as B');
+    });
+
     if (withMuse) await check('problem reproduced: a login change alone does not bring Muse to the new account', async () => {
       const token = [...sessions].find(([, user]) => user === 'A')[0];
       const swap = (value) => popup.eval(`chrome.cookies.set({ url: 'https://muse.ai/', name: 'hatch_sess', value: '${value}', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 86400 }).then(() => 1)`);
@@ -619,8 +635,28 @@ async function main() {
     await check('accounts can be dragged into another order, which is kept', async () => {
       // Chrome delivers mouse events to a tab in the background very slowly.
       await popup.call('Page.bringToFront');
+      const setResets = (a, b) => editAccounts(`for (const account of accounts) account.usage = { percentUsed: 5, checkedAt: Date.now(), resetsAt: Date.now() + (account.name === 'A' ? ${a} : ${b}) * 60 * 60 * 1000 };`);
+      const ticked = () => popup.eval(`document.getElementById('by-reset').checked`);
+      await setResets(50, 9);
       await refresh();
-      assert.equal(await order(), 'A,B');
+      assert.deepEqual([await ticked(), await order()], [true, 'B,A']);
+      // A reading that brings another time sorts the list again: A resets first now.
+      await editAccounts(`for (const account of accounts) {
+        if (account.name === 'A') account.usage.checkedAt -= 60 * 60 * 1000;
+        else account.usage.resetsAt = Date.now() + 200 * 60 * 60 * 1000;
+        if (account.name === 'A') account.usage.resetsAt = Date.now() + 300 * 60 * 60 * 1000;
+      }`);
+      await refresh();
+      await until(async () => (await order()) === 'A,B', 'the new order');
+      await setResets(50, 9);
+      await refresh();
+      await drag('A', 'B');
+      assert.equal(await order(), 'B,A', 'no dragging while the list is sorted');
+      assert.equal(await webUser(), 'A');
+      await click('#by-reset');
+      await until(async () => (await order()) === 'A,B', 'the own order');
+      await refresh();
+      assert.deepEqual([await ticked(), await order()], [false, 'A,B']);
       await drag('B', 'A');
       assert.equal(await order(), 'B,A');
       await refresh();

@@ -10,7 +10,7 @@ O QUE VOCÊ GANHA
 - Se algo falhar, seu login anterior volta
 - As configurações da página ficam separadas para cada perfil
 - Mostra quanto uso resta em cada perfil e quando ele é renovado
-- Arraste para ordenar a lista, no modo claro ou escuro
+- Primeiro o que renova antes, ou arraste para criar sua própria ordem
 
 COMO COMEÇAR
 1. Entre no muse.ai, abra a janela da ferramenta e salve a conta com um nome.

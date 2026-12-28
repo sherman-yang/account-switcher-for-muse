@@ -19,7 +19,7 @@ A Chrome extension that switches between your [muse.ai](https://muse.ai) account
 - **Recognizes accounts by ID:** a login that muse.ai renews stays linked to its account.
 - **Safe switching:** if a switch fails or is cut off, your previous account is put back.
 - **Separate page data:** each account keeps its own muse.ai page data.
-- **Your order:** drag the accounts into the order you like.
+- **Sorted for you:** the account whose limit resets soonest comes first. Or drag the accounts into your own order.
 - **Local and encrypted:** saved logins stay on your computer, encrypted with AES-256. There is no server and no tracking.
 
 ## Why not switch single tabs?
@@ -98,7 +98,9 @@ Only the account that you are signed in to can be checked. That happens when you
 
 ### Sort
 
-Drag an account up or down with the mouse. With the keyboard, select an account that is not active and press Alt+↑ or Alt+↓. The order is saved.
+**Soonest reset first** is ticked by default. The list is sorted when the popup opens and again when the usage of the current account has been read. Accounts without a coming reset are at the end: already reset, not checked or without a limit.
+
+Untick it to use your own order. Drag an account up or down with the mouse, or select an account that is not active and press Alt+↑ or Alt+↓. Your order is saved, and comes back whenever you untick the option.
 
 ### Good to know
 
@@ -134,7 +136,7 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 
 See also the [privacy policy](PRIVACY.md).
 
-- **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data.
+- **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data. Until you agree to that, the new data is not read, and what you agreed to before continues: saved logins and page data are kept up to date.
 - **What is saved:** the names you enter, account IDs, muse.ai cookies, muse.ai page data, and the usage of each account with the time of the check.
 - **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
 - **Encryption:** everything is encrypted with AES-256-GCM. The key is made on your computer, and code can't export it. It is kept in the IndexedDB of the extension, in the same Chrome profile, so a person or program that can copy your whole profile may still be able to use the saved logins. Don't use this extension on a shared computer.

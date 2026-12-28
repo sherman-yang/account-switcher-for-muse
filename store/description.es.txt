@@ -10,7 +10,7 @@ QUÉ OFRECE
 - Si algo falla, vuelve tu sesión anterior
 - Los ajustes de página se guardan por separado para cada perfil
 - Muestra cuánto uso le queda a cada perfil y cuándo se renueva
-- Ordena la lista arrastrando, en modo claro u oscuro
+- Primero el que se renueva antes, o arrastra para crear tu propio orden
 
 CÓMO EMPEZAR
 1. Inicia sesión en muse.ai, abre la ventana de la herramienta y guarda la cuenta con un nombre.
