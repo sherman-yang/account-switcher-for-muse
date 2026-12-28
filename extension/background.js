@@ -22,7 +22,11 @@ chrome.runtime.onConnect.addListener((port) => switcher.onConnect(port));
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || sender.url !== POPUP_URL) return false;
-  switcher.handle(message).then(sendResponse);
+  switcher.handle(message).then((answer) => {
+    sendResponse(answer);
+    // Also when the popup is closed by now. If it is open, it asks for the same.
+    if (message.type === 'switch' && answer.ok) switcher.handle({ type: 'usage' });
+  });
   return true;
 });
 

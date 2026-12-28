@@ -26,7 +26,7 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 
 **Single purpose:**
 
-> Switches between the user's own saved muse.ai accounts, on the website and in the Muse extension at the same time.
+> Switches between the user's own saved muse.ai accounts, on the website and in the Muse extension at the same time, and shows how much of its usage limit each account has left.
 
 **Permission justifications:**
 
@@ -35,18 +35,18 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 | `cookies` | A muse.ai login consists of cookies. The extension saves the muse.ai cookies of each account that the user adds, and puts them back when the user chooses that account. |
 | `management` | The Muse extension caches the account it is signed in with. After a switch, it has to be turned off and on again so that it signs in with the new account. No other extension is read or changed. |
 | `scripting` | Swaps the page data (localStorage) of the accounts inside muse.ai pages, stops those pages while the login changes, and reads the account ID that a page was loaded for. |
-| `offscreen` | The side panel of the Muse extension uses the page data (localStorage) of muse.ai too. When the user switches while no muse.ai tab is open, a hidden page with a small muse.ai page swaps this data, and is closed right after. |
+| `offscreen` | The side panel of the Muse extension uses the page data (localStorage) of muse.ai too. When the user switches while no muse.ai tab is open, a hidden page with a small muse.ai page swaps this data. The same hidden page asks muse.ai for the usage of the signed-in account, because muse.ai answers this request only from its own pages. It is closed right after. |
 | `storage` | Saves the user's accounts on the computer, encrypted. |
 | `unlimitedStorage` | Protects the saved accounts and their encryption key from being evicted when disk space is low, and leaves enough room for the page data of several accounts. |
-| Host permission `*://*.muse.ai/*` | The extension works only with muse.ai. It reads and sets its cookies, refreshes its tabs and reads the ID of the signed-in account from its home page. `http` is included because Chrome handles cookies without the Secure attribute as `http`. Subdomains are included because the login uses them too. |
+| Host permission `*://*.muse.ai/*` | The extension works only with muse.ai. It reads and sets its cookies, refreshes its tabs reads the ID of the signed-in account from its home page, and asks for the usage of that account. `http` is included because Chrome handles cookies without the Secure attribute as `http`. Subdomains are included because the login uses them too. |
 
-**Remote code:** No, I am not using remote code. All code is inside the package.
+**Remote code:** No, I am not using remote code. All code is inside the package. To ask for the usage, the extension searches the public scripts of muse.ai for the ID of a function. It reads them as text and never runs them.
 
 **Data usage:** select these types:
 
 - Personally identifiable information: the account ID and the names that the user enters.
 - Authentication information: the muse.ai login cookies.
-- Website content: the page data that muse.ai keeps in localStorage.
+- Website content: the page data that muse.ai keeps in localStorage, and the usage that muse.ai reports for the account.
 
 None of the types fits the check whether the Muse extension is installed and on. The privacy policy names it.
 
@@ -70,3 +70,4 @@ Free of charge, visibility Public, all regions.
 > 2. Sign in to https://muse.ai with the first account. Open the extension, enter a name and click "Save account".
 > 3. Click "Add another account". The sign-in page opens. Sign in with the second account, open the extension again and save it.
 > 4. Open the extension and click the first account. The muse.ai tab opens the main chat of the first account. If the Muse extension is installed, it uses the first account too.
+> 5. Each account shows how much of its usage limit is left, the time until it resets and when this was checked. Point at an account for the details.

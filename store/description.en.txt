@@ -9,6 +9,7 @@ WHAT YOU GET
 - Works on the website alone if you don't use the side panel
 - Your previous login comes back if anything goes wrong
 - Page settings are kept apart for each profile
+- See how much usage each profile has left and when it resets
 - Drag to sort the list, in light or dark mode
 
 HOW TO START

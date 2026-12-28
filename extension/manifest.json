@@ -3,7 +3,7 @@
   "default_locale": "en",
   "homepage_url": "https://github.com/sherman-yang/account-switcher-for-muse",
   "name": "Account Switcher for Muse",
-  "version": "1.5.1",
+  "version": "2.0.0",
   "description": "__MSG_description__",
   "icons": {
     "16": "icons/16.png",
@@ -34,7 +34,9 @@
         "https://muse.ai/robots.txt"
       ],
       "js": [
-        "page-storage.js"
+        "page-storage.js",
+        "usage.js",
+        "frame.js"
       ],
       "all_frames": true
     }

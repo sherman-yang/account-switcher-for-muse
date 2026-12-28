@@ -9,6 +9,7 @@ DAS BEKOMMST DU
 - Funktioniert auch nur mit der Website, ohne Seitenleiste
 - Geht etwas schief, kommt deine vorherige Anmeldung zurück
 - Seiteneinstellungen bleiben für jedes Profil getrennt
+- Zeigt, wie viel Nutzung jedem Profil bleibt und wann sie sich erneuert
 - Liste durch Ziehen sortieren, hell oder dunkel
 
 SO GEHT ES LOS

@@ -14,6 +14,10 @@
   --active-line: light-dark(#e3ad8c, #9c684c);
   --danger: light-dark(#a23a2c, #ffb7a8);
   --danger-surface: light-dark(#fbe2da, #4c2822);
+  --track: light-dark(#e6d3bf, #57483d);
+  --track-line: light-dark(#c9ab90, #7d6757);
+  --enough: linear-gradient(to right, light-dark(#5dbfa8, #127a69), light-dark(#0a8070, #1fae97));
+  --low: linear-gradient(to right, light-dark(#eb9a63, #a9502a), light-dark(#bd4a1c, #ea7a45));
 }
 
 [hidden],
@@ -26,7 +30,7 @@
 }
 
 body {
-  width: 320px;
+  width: 470px;
   margin: 0;
   padding: 16px;
   background: var(--page);
@@ -90,6 +94,7 @@ p {
 }
 
 #accounts li {
+  position: relative;
   display: flex;
   align-items: center;
   padding-right: 6px;
@@ -134,7 +139,6 @@ button:disabled {
 }
 
 #accounts li.dragging {
-  position: relative;
   z-index: 1;
   border-color: var(--accent);
   box-shadow: 0 6px 18px #0003;
@@ -151,9 +155,8 @@ input:focus-visible {
 }
 
 .account {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 8px 10px 10px;
+  flex: 0 0 172px;
+  padding: 7px 8px 7px 10px;
   overflow: hidden;
   font-weight: 550;
   text-align: left;
@@ -165,9 +168,9 @@ input:focus-visible {
   content: attr(data-initial);
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  margin-right: 10px;
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
   border-radius: 50%;
   background: var(--avatar);
   color: var(--avatar-text);
@@ -175,19 +178,59 @@ input:focus-visible {
   vertical-align: middle;
 }
 
-.tag {
-  padding: 2px 8px;
+/* The whole row can be clicked, except the button that removes the account. */
+.account::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+
+.account:focus-visible {
+  outline: none;
+}
+
+.account:focus-visible::after {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--track-line);
   border-radius: 99px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--track);
+  forced-color-adjust: none;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--enough);
+}
+
+.bar.low i {
+  background: var(--low);
+}
+
+.usage {
+  flex: 0 0 170px;
+  margin-left: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .remove {
+  position: relative; /* above the click area of the row */
+  z-index: 1;
   display: grid;
   place-items: center;
-  min-width: 32px;
+  min-width: 28px;
   height: 32px;
   color: var(--muted);
   font-size: 12px;

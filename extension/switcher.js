@@ -6,8 +6,10 @@
 
 import { createVault, VaultError } from './vault.js';
 import './page-storage.js';
+import './usage.js';
 
 const { readPageStorage, writePageStorage } = globalThis.pageStorage;
+const { requestUsage } = globalThis.museUsage;
 
 export const MUSE_EXTENSION_ID = 'jnakhhjmpmoohbjgfccbccfoifnmbdjd';
 
@@ -21,6 +23,9 @@ const SESSIONSHIFT_PREFIX = '__ext_';
 const SCRIPT_TIMEOUT_MS = 2000;
 const PAGE_TIMEOUT_MS = 5000;
 const EXPECT_LOGIN_MS = 2 * 60 * 1000;
+const USAGE_TIMEOUT_MS = 3000;
+const USAGE_FRESH_MS = 60 * 1000;
+const USAGE_RETRY_MS = 60 * 60 * 1000;
 // With this marker the sign-in page shows its form at once. Without it, the page
 // first asks Facebook, Instagram and Meta which accounts to suggest.
 const SIGN_IN_URL = `${ORIGIN}/?aymh_complete=1`;
@@ -29,20 +34,27 @@ const SUGGESTIONS_KEY = 'hatch_aymh_cards';
 const PLAIN_URL = `${ORIGIN}/robots.txt`;
 // The signed-in page names its account in embedded data: \"viewerId\":\"123\"
 const VIEWER_ID = /viewerId\\*"\s*:\s*\\*"(\d+)/g;
+// The website's code gives each function that a page can call an ID. It changes with
+// new versions of the website: createServerReference)("40c9…",…,"fetchSubscriptionAction")
+const SCRIPT_PATH = /\/_next\/static\/[\w/.~-]+?\.js/g;
+const USAGE_ACTION = /createServerReference\)?\(\s*"([0-9a-f]{20,})"[^)]*?"fetchSubscriptionAction"/;
 
 // The version of the notice in the popup that the user has agreed to. Raise it when
 // the extension starts to handle other data, so that the popup asks again.
-const CONSENT = 1;
+const CONSENT = 2;
+// The first version of the notice that covers saving the logins.
+const CONSENT_LOGINS = 1;
 
 const EMPTY_STATE = {
   consent: null,
-  accounts: [], // [{ id, name, viewerId, cookies, pageStorage, savedAt }]
+  accounts: [], // [{ id, name, viewerId, cookies, pageStorage, savedAt, usage }]
   activeId: null, // the saved account that Chrome is signed in to, if known
   expected: null, // { id, until }: the account just switched to, if its saved login had ended
   pageStorageOwner: null, // the account that muse.ai's localStorage belongs to
   removedViewerId: null, // the viewerId of that account, if it was removed from the list
   pageStorageDue: false, // localStorage still has to be swapped to activeId
   pending: null, // journal of a running switch, see swapLogin
+  usageAction: null, // { id, at }: the function that tells the usage, or null as ID if it wasn't found
   lastError: null,
 };
 
@@ -125,6 +137,7 @@ export function createSwitcher(
   let lookedUp = null; // the login that the website was last asked about
   let unanswered = false; // whether it could not tell whose login that is
   const agreed = (state) => state.consent === CONSENT;
+  const agreedToLogins = (state) => state.consent >= CONSENT_LOGINS;
   const activeOf = (state) => state.accounts.find((account) => account.id === state.activeId);
   const expectedOf = ({ accounts, expected }) =>
     expected && Date.now() < expected.until
@@ -284,9 +297,9 @@ export function createSwitcher(
   // Takes the port of the muse.ai frame in the hidden page while one is awaited.
   let onFrame = null;
   const closeHiddenPage = () => api.offscreen.closeDocument().catch(() => {});
-  function runInFrame(port, func, args) {
+  function runInFrame(port, func, args, timeoutMs = SCRIPT_TIMEOUT_MS) {
     return new Promise((resolve) => {
-      setTimeout(resolve, SCRIPT_TIMEOUT_MS);
+      setTimeout(resolve, timeoutMs);
       port.onMessage.addListener(({ result }) => resolve(result));
       port.postMessage({ run: func.name, args });
     });
@@ -383,28 +396,37 @@ export function createSwitcher(
     return false;
   }
 
-  // The side panel of the Muse extension shows muse.ai too, with the same page data.
-  // When no tab could swap it, the muse.ai frame of a hidden page does.
-  async function syncForPanel() {
-    if (!(await load()).pageStorageDue) return;
-    await closeHiddenPage(); // left over from a switch that was cut off
-    const timeout = new Promise((resolve) => setTimeout(resolve, pageTimeoutMs));
+  // Gives `use` the muse.ai frame of a hidden page, unless it doesn't load in time or
+  // `signal` ends the wait.
+  async function withHiddenPage(details, use, signal) {
+    await closeHiddenPage(); // left over from work that was cut off
+    const giveUp = new Promise((resolve) => {
+      setTimeout(resolve, pageTimeoutMs);
+      signal?.addEventListener('abort', () => resolve());
+    });
     const frame = new Promise((resolve) => (onFrame = resolve));
     try {
-      const opened = api.offscreen
-        .createDocument({
-          url: 'offscreen.html',
-          reasons: ['LOCAL_STORAGE'],
-          justification: 'Gives each account its own muse.ai page data while no muse.ai tab is open.',
-        })
-        .then(() => frame);
+      const opened = api.offscreen.createDocument({ url: 'offscreen.html', ...details }).then(() => frame);
       opened.catch(() => {}); // when it fails after the timeout
-      const port = await Promise.race([opened, timeout]);
-      if (port) await syncPageStorage([{ url: PLAIN_URL, port }]);
+      const port = await Promise.race([opened, giveUp]);
+      return port && !signal?.aborted ? await use(port) : undefined;
     } finally {
       onFrame = null;
       await closeHiddenPage();
     }
+  }
+
+  // The side panel of the Muse extension shows muse.ai too, with the same page data.
+  // When no tab could swap it, the hidden page does.
+  async function syncForPanel() {
+    if (!(await load()).pageStorageDue) return;
+    await withHiddenPage(
+      {
+        reasons: ['LOCAL_STORAGE'],
+        justification: 'Gives each account its own muse.ai page data while no muse.ai tab is open.',
+      },
+      (port) => syncPageStorage([{ url: PLAIN_URL, port }]),
+    );
   }
 
   // Swaps the page data in the last step of a switch. When that fails, it stays due.
@@ -429,6 +451,78 @@ export function createSwitcher(
       await showNewAccount(owner?.viewerId, activeOf(state)?.viewerId);
     }
   }
+
+  // ---- usage ---------------------------------------------------------------
+
+  // Reads the code of the website, as text only, until it finds the ID of the function
+  // that tells the usage. Returns null when the website doesn't have it any more.
+  async function findUsageAction(signal) {
+    // Not cut off by `signal`, because the answer can hold a renewed login.
+    const home = await fetchPage(`${ORIGIN}/`, {
+      credentials: 'include',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(pageTimeoutMs),
+    });
+    if (!home.ok) throw new Error(`the home page answered ${home.status}`);
+    const paths = [...new Set((await home.text()).match(SCRIPT_PATH))];
+    signal.throwIfAborted();
+    const found = new AbortController();
+    const stop = AbortSignal.any([signal, found.signal, AbortSignal.timeout(pageTimeoutMs)]);
+    let failure = null;
+    let id = null;
+    await Promise.all(
+      paths.map(async (path) => {
+        try {
+          const response = await fetchPage(`${ORIGIN}${path}`, { credentials: 'omit', signal: stop });
+          if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+          const match = USAGE_ACTION.exec(await response.text());
+          if (!match) return;
+          id = match[1];
+          found.abort();
+        } catch (error) {
+          failure = error;
+        }
+      }),
+    );
+    if (!id && failure) throw failure;
+    return id;
+  }
+
+  // Returns the usage of the login in Chrome, or null when it can't be read.
+  async function askForUsage(state, signal) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const known = state.usageAction;
+      if (!known?.id) {
+        if (known && Date.now() - known.at < USAGE_RETRY_MS) return null;
+        state.usageAction = { id: await findUsageAction(signal), at: Date.now() };
+        await patch({ usageAction: state.usageAction });
+        if (!state.usageAction.id) return null;
+      }
+      const answer = await withHiddenPage(
+        {
+          reasons: ['IFRAME_SCRIPTING'],
+          justification: 'Asks muse.ai for the usage of the signed-in account, which it tells only its own pages.',
+        },
+        // Not cut off by `signal` either.
+        (port) => runInFrame(port, requestUsage, [ORIGIN, state.usageAction.id, USAGE_TIMEOUT_MS], USAGE_TIMEOUT_MS + 500),
+        signal,
+      );
+      if (!answer?.outdated) return answer?.usage ?? null;
+      state.usageAction = attempt === 0 ? null : { id: null, at: Date.now() };
+      await patch({ usageAction: state.usageAction });
+    }
+    return null;
+  }
+
+  const isFresh = (usage) =>
+    Boolean(usage) &&
+    Math.abs(Date.now() - usage.checkedAt) < USAGE_FRESH_MS &&
+    (usage.unlimited || usage.resetsAt > Date.now());
+
+  // Readings that wait or run. Everything else that the user does goes first.
+  const readings = new Set();
+  const endReadings = () => readings.forEach((reading) => reading.abort());
 
   // ---- switching -----------------------------------------------------------
 
@@ -589,12 +683,40 @@ export function createSwitcher(
       if (signedIn) await refreshPageStorage((await liveTabs()).slice(0, 1));
       const muse = await getMuse();
       return {
-        accounts: state.accounts.map(({ id, name, viewerId }) => ({ id, name, identified: Boolean(viewerId) })),
+        accounts: state.accounts.map(({ id, name, viewerId, usage = null }) => ({
+          id,
+          name,
+          identified: Boolean(viewerId),
+          usage,
+        })),
         activeId: current?.id ?? null,
         signedIn,
         muse: muse ? (muse.enabled ? 'enabled' : 'disabled') : 'missing',
         lastError: state.lastError,
       };
+    },
+
+    // Brings the usage of the current account up to date and returns it. Other accounts
+    // can't be asked, because Chrome holds one login at a time.
+    async usage(message, signal) {
+      const state = await load();
+      if (signal.aborted || !isSignedIn(await readCookies())) return {};
+      const account = await recognize(state);
+      if (!account) return {};
+      const { id } = account;
+      if (isFresh(account.usage)) return { id, usage: account.usage };
+      const usage = await askForUsage(state, signal).catch((error) => {
+        if (!signal.aborted) console.warn('[account-switcher] could not read the usage', error);
+        return null;
+      });
+      if (signal.aborted && !usage) return { id, usage: account.usage ?? null };
+      if (!usage) return { id, usage: account.usage ?? null, failed: true };
+      // The login may have changed until the answer came. Then it could be of someone else.
+      if (!sameSession(account.cookies, await readCookies()) && (await recognize(state))?.id !== id) return {};
+      const current = activeOf(state);
+      current.usage = { ...usage, checkedAt: Date.now() };
+      await patch({ accounts: state.accounts });
+      return { id, usage: current.usage };
     },
 
     async switch({ id }) {
@@ -650,7 +772,8 @@ export function createSwitcher(
         account = { id: crypto.randomUUID(), name: trimmed, pageStorage: {} };
         state.accounts.push(account);
       }
-      // The name now stands for someone else, whose page data this isn't.
+      // The name now stands for someone else, whose usage and page data these aren't.
+      if (account !== same) delete account.usage;
       if (viewerId && account.viewerId && account.viewerId !== viewerId) account.pageStorage = {};
       account.viewerId = viewerId ?? (account === same ? account.viewerId : null);
       account.cookies = cookies;
@@ -695,6 +818,9 @@ export function createSwitcher(
 
   return {
     handle(message) {
+      const reading = new AbortController();
+      if (message?.type === 'usage') readings.add(reading);
+      else endReadings();
       return exclusive(async () => {
         try {
           const action = Object.hasOwn(actions, message?.type) ? actions[message.type] : null;
@@ -703,14 +829,18 @@ export function createSwitcher(
             throw new SwitchError('Open the popup and agree to the notice first.');
           }
           if (message.type === 'state') return { ok: true, ...(await action(message)) };
+          // It is not something that the user asked for, so it leaves the last error alone.
+          if (message.type === 'usage') return { ok: true, ...(await action(message, reading.signal)) };
           await report(null);
           return { ok: true, ...(await action(message)) };
         } catch (error) {
           const expected = error instanceof SwitchError || error instanceof VaultError;
           if (!expected) console.error('[account-switcher]', error);
           const text = expected ? error.message : `Something went wrong: ${error.message}`;
-          await report(text);
+          if (message?.type !== 'usage') await report(text);
           return { ok: false, error: text };
+        } finally {
+          readings.delete(reading);
         }
       });
     },
@@ -747,7 +877,7 @@ export function createSwitcher(
       if (removed && cause === 'overwrite') return; // the new value has its own event
       await exclusive(async () => {
         const state = await load();
-        if (!agreed(state)) return;
+        if (!agreedToLogins(state)) return;
         const active = activeOf(state);
         const isKnown = async () => {
           const current = await readCookies();
@@ -768,10 +898,10 @@ export function createSwitcher(
       });
     },
 
-    // The muse.ai frame of the hidden page. Nobody else is given page data.
+    // The muse.ai frame of the hidden page. Nobody else is given page data or asked for the usage.
     onConnect(port) {
       const { id, origin, tab } = port.sender ?? {};
-      if (id !== api.runtime.id || origin !== ORIGIN || tab || port.name !== 'page-storage') return;
+      if (id !== api.runtime.id || origin !== ORIGIN || tab || port.name !== 'hidden-page') return;
       onFrame?.(port);
     },
 
@@ -779,7 +909,7 @@ export function createSwitcher(
       if (!isMainPage(tab)) return;
       await exclusive(async () => {
         const state = await load();
-        if (!agreed(state)) return;
+        if (!agreedToLogins(state)) return;
         // Asked again, so that work of this account isn't taken for another one's.
         if (!activeOf(state) && unanswered) await recognize(state);
         await refreshPageStorage([tab]);

@@ -26,13 +26,15 @@ fs.cpSync(path.join(root, 'extension'), path.join(work, 'popup'), { recursive: t
 fs.writeFileSync(
   path.join(work, 'popup/stub.js'),
   `const names = { list: ['Personal', 'Work', 'Testing'], save: ['Personal'], consent: [] }[location.hash.slice(1)];
+const hours = (count) => Date.now() + count * 60 * 60 * 1000;
+const usage = [[28, 137.45, 0], [82, 62.55, -3.5], [45, 90.25, -1.5]].map(([percentUsed, reset, checked]) => ({ percentUsed, resetsAt: hours(reset), checkedAt: hours(checked) }));
 const reply = {
   ok: true, signedIn: true, muse: 'enabled', lastError: null,
   needsConsent: location.hash === '#consent',
   activeId: location.hash === '#list' ? '0' : null,
-  accounts: names.map((name, i) => ({ id: String(i), name, identified: true })),
+  accounts: names.map((name, i) => ({ id: String(i), name, identified: true, usage: usage[i] })),
 };
-window.chrome = { runtime: { sendMessage: async () => reply } };
+window.chrome = { runtime: { sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
 if (location.hash === '#save') addEventListener('load', () => setTimeout(() => (document.getElementById('name').value = 'Work'), 100));`,
 );
 const popup = path.join(work, 'popup/popup.html');
@@ -55,7 +57,7 @@ const frame = (state, scale) =>
     const scale = Number(frame.dataset.scale);
     const height = Math.ceil(frame.contentDocument.body.getBoundingClientRect().height);
     Object.assign(frame.style, { height: height + 'px', transform: 'scale(' + scale + ')' });
-    Object.assign(frame.parentElement.style, { width: 320 * scale + 'px', height: height * scale + 'px' });
+    Object.assign(frame.parentElement.style, { width: 470 * scale + 'px', height: height * scale + 'px' });
   }
 }, 600)</script>`;
 
@@ -67,7 +69,7 @@ body { display: flex; align-items: center; justify-content: space-between; paddi
 h1 { font-size: 58px; line-height: 1.12; letter-spacing: -1px; text-wrap: balance }
 p { margin-top: 24px; font-size: 28px; line-height: 1.4; color: ${colors.muted}; text-wrap: balance }
 .popup { overflow: hidden; border-radius: 26px; box-shadow: 0 24px 70px #0004; flex: none }
-iframe { width: 320px; border: 0; transform-origin: 0 0; color-scheme: ${colors.scheme} }
+iframe { width: 470px; border: 0; transform-origin: 0 0; color-scheme: ${colors.scheme} }
 .right { display: flex; align-items: center; gap: 26px }
 .arrows svg { width: 60px; height: 260px; fill: none; stroke: #cf5b4c; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round }
 .places { display: grid; gap: 40px }
@@ -78,7 +80,7 @@ iframe { width: 320px; border: 0; transform-origin: 0 0; color-scheme: ${colors.
 }
 
 const place = (name) => `<div class="place"><i>P</i>${name}<small>Personal</small></div>`;
-const together = `${frame('list', 1)}
+const together = `${frame('list', 0.71)}
 <div class="arrows"><svg viewBox="0 0 60 260"><path d="M4 130C40 130 20 50 52 50M40 38l13 12-13 12M4 130c36 0 16 80 48 80M40 198l13 12-13 12"/></svg></div>
 <div class="places">${place('Website')}${place('Muse extension')}</div>`;
 
@@ -92,14 +94,14 @@ const artwork = (size) => `<div class="art"><b style="background:#fdeedd;color:#
 const banner = 'body { display: flex; align-items: center; justify-content: center; background: linear-gradient(120deg, #c4512f, #ea8342) }';
 
 const images = {
-  'store/images/1-switch.png': [1280, 800, 1, screenshot('Switch Muse accounts in one click', 'On the website and in the Muse extension, at the same time.', frame('list', 1.6))],
+  'store/images/1-switch.png': [1280, 800, 1, screenshot('Switch Muse accounts in one click', 'On the website and in the Muse extension together. See what each account has left.', frame('list', 1.24))],
   'store/images/2-together.png': [1280, 800, 1, screenshot('Website and extension in sync', 'Tools that change a single tab leave the extension behind. This one moves both.', together).replace('.text { width: 500px }', '.text { width: 430px }')],
-  'store/images/3-save.png': [1280, 800, 1, screenshot('Save each account once', 'Sign in, give it a name, done.', frame('save', 1.6))],
-  'store/images/4-consent.png': [1280, 800, 1, screenshot('Nothing is saved before you agree', 'You see exactly what the extension keeps.', frame('consent', 1.5))],
-  'store/images/5-private.png': [1280, 800, 1, screenshot('Encrypted, and only on your computer', 'No server, no tracking, no ads.', frame('list', 1.6), dark)],
+  'store/images/3-save.png': [1280, 800, 1, screenshot('Save each account once', 'Sign in, give it a name, done.', frame('save', 1.24))],
+  'store/images/4-consent.png': [1280, 800, 1, screenshot('Nothing is saved before you agree', 'You see exactly what the extension keeps.', frame('consent', 1.24))],
+  'store/images/5-private.png': [1280, 800, 1, screenshot('Encrypted, and only on your computer', 'No server, no tracking, no ads.', frame('list', 1.24), dark)],
   'store/images/promo-small.png': [440, 280, 1, base(440, 280, banner, artwork(120))],
   'store/images/promo-marquee.png': [1400, 560, 1, base(1400, 560, `${banner} body { gap: 110px; color: #fff } h1 { font-size: 78px; line-height: 1.1; letter-spacing: -2px }`, `${artwork(210)}<h1>Account<br>Switcher</h1>`)],
-  'assets/screenshot.png': [320, 318, 2, null],
+  'assets/screenshot.png': [470, 300, 2, null],
 };
 
 try {

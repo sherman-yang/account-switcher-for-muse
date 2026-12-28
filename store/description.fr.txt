@@ -9,6 +9,7 @@ CE QUE VOUS OBTENEZ
 - Fonctionne avec le site seul, sans le panneau latéral
 - En cas de problème, votre connexion précédente revient
 - Les réglages de page restent séparés pour chaque profil
+- Affiche l’utilisation restante de chaque profil et la date de remise à zéro
 - Liste à trier par glisser-déposer, en mode clair ou sombre
 
 POUR COMMENCER

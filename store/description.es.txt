@@ -9,6 +9,7 @@ QUÉ OFRECE
 - Funciona solo con la web si no usas el panel lateral
 - Si algo falla, vuelve tu sesión anterior
 - Los ajustes de página se guardan por separado para cada perfil
+- Muestra cuánto uso le queda a cada perfil y cuándo se renueva
 - Ordena la lista arrastrando, en modo claro u oscuro
 
 CÓMO EMPEZAR

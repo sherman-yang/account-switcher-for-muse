@@ -1,3 +1,5 @@
+import { describeUsage } from './usage-text.js';
+
 const $ = (id) => document.getElementById(id);
 
 const MUSE_NOTES = {
@@ -89,6 +91,42 @@ function startDrag(row, press) {
   listen('pointercancel', () => end(false));
 }
 
+const USAGE_REFRESH_MS = 30 * 1000;
+let shown = { accounts: [], activeId: null };
+let usageStatus = null; // of the current account: 'checking', 'failed' or null
+let lastReading = 0;
+
+// Writes the bar, the short text and the details of one row.
+function showUsage(row, account, isCurrent) {
+  const { left, low, text, details } = describeUsage(account.usage, { status: isCurrent ? usageStatus : null, isCurrent });
+  row.querySelector('.bar').classList.toggle('low', low);
+  row.querySelector('.bar i').style.width = `${left ?? 0}%`;
+  row.querySelector('.usage').textContent = text;
+  row.title = [account.name, ...details].join('\n');
+  row.querySelector('.account').setAttribute('aria-description', details.join(' '));
+}
+
+function showAllUsage() {
+  for (const account of shown.accounts) {
+    const row = document.querySelector(`#accounts [data-id="${account.id}"]`);
+    if (row) showUsage(row, account, account.id === shown.activeId);
+  }
+}
+
+// Brings the usage of the current account up to date, while the popup stays usable.
+async function readUsage() {
+  if (!shown.activeId) return;
+  const reading = ++lastReading;
+  usageStatus = 'checking';
+  showAllUsage();
+  const { ok, id, usage, failed } = await send('usage');
+  if (reading !== lastReading) return;
+  usageStatus = !ok || failed || !id ? 'failed' : null;
+  const account = shown.accounts.find((candidate) => candidate.id === id);
+  if (account && usage) account.usage = usage;
+  showAllUsage();
+}
+
 function accountRow(account, isCurrent) {
   const row = document.createElement('li');
   row.dataset.id = account.id;
@@ -112,7 +150,6 @@ function accountRow(account, isCurrent) {
   choose.type = 'button';
   choose.className = 'account';
   choose.textContent = account.name;
-  choose.title = `${account.name} (drag to reorder)`;
   choose.dataset.initial = initialOf(account.name);
   const [background, text] = avatarColors(account.name);
   choose.style.setProperty('--avatar', background);
@@ -144,14 +181,13 @@ function accountRow(account, isCurrent) {
     }
   });
 
-  row.append(choose);
-  if (isCurrent) {
-    const tag = document.createElement('span');
-    tag.className = 'tag';
-    tag.textContent = 'Active';
-    row.append(tag);
-  }
-  row.append(remove);
+  const bar = document.createElement('span');
+  bar.className = 'bar';
+  bar.append(document.createElement('i'));
+  const usage = document.createElement('span');
+  usage.className = 'usage';
+  row.append(choose, bar, usage, remove);
+  showUsage(row, account, isCurrent);
   return row;
 }
 
@@ -182,6 +218,9 @@ async function render(message, failure) {
     return;
   }
   $('status').textContent = message?.(state) ?? statusText(state);
+  lastReading += 1; // an answer that is still on its way is for the rows before
+  usageStatus = null;
+  shown = state;
   $('accounts').replaceChildren(
     ...state.accounts.map((account) => accountRow(account, account.id === state.activeId)),
   );
@@ -198,6 +237,7 @@ async function render(message, failure) {
   $('add').hidden = state.signedIn && (isNew || !state.activeId);
   $('add-label').textContent = isNew ? 'Sign in to muse.ai' : 'Add another account';
   $('note').textContent = MUSE_NOTES[state.muse] ?? '';
+  readUsage();
 }
 
 async function run(progress, type, details, done) {
@@ -227,5 +267,8 @@ $('agree').addEventListener('click', () => run('Starting…', 'agree'));
 $('add').addEventListener('click', () =>
   run('Opening the sign-in page…', 'addAnother', {}, () => 'Sign in on muse.ai, then come back here to save it.'),
 );
+
+// Keeps the times right while the popup stays open.
+setInterval(showAllUsage, USAGE_REFRESH_MS);
 
 render();

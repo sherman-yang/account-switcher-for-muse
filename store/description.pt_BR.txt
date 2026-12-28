@@ -9,6 +9,7 @@ O QUE VOCÊ GANHA
 - Funciona só com o site se você não usa o painel lateral
 - Se algo falhar, seu login anterior volta
 - As configurações da página ficam separadas para cada perfil
+- Mostra quanto uso resta em cada perfil e quando ele é renovado
 - Arraste para ordenar a lista, no modo claro ou escuro
 
 COMO COMEÇAR

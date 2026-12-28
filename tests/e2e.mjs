@@ -46,7 +46,14 @@ const extensionId = (dir) =>
 
 const sessions = new Map();
 const visits = { signIn: 0, suggestions: 0 };
-const website = { renewOnLoad: false, signsInAgain: null };
+const website = {
+  renewOnLoad: false,
+  signsInAgain: null,
+  // The function that tells the usage, and who has asked for it.
+  action: `40${'a1'.repeat(20)}`,
+  percentUsed: { A: 28, B: 82, C: 100 },
+  usageRequests: [],
+};
 const withMuse = !process.argv.includes('--without-muse');
 let museId = null;
 function startServer() {
@@ -70,6 +77,16 @@ function startServer() {
       res.writeHead(status, { 'content-type': 'application/json', ...headers });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
+    if (req.method === 'POST' && req.headers['next-action']) {
+      if (req.headers.origin !== 'https://muse.ai') return send(403, {});
+      if (req.headers['next-action'] !== website.action) return send(409, {}, { 'x-nextjs-action-not-found': '1' });
+      website.usageRequests.push(user);
+      const usage = { state: 'METERED', percentUsed: website.percentUsed[user], resetsAt: Math.floor(Date.now() / 1000) + 450_030 };
+      return send(200, `0:{"a":"$@1"}\n1:${JSON.stringify({ success: true, subscription: { usage } })}\n`, { 'content-type': 'text/x-component' });
+    }
+    if (url.pathname.startsWith('/_next/')) {
+      return send(200, `// (0,b.createServerReference)("${website.action}",b.callServer,void 0,b.findSourceMapURL,"fetchSubscriptionAction")`, { 'content-type': 'text/javascript' });
+    }
     if (url.pathname === '/whoami') return send(200, { user, cookies: req.headers.cookie ?? '' });
     if (url.pathname === '/api/hatch/extension-pairing') return user ? send(200, { user }) : send(401, {});
     if (url.pathname === '/login') {
@@ -111,7 +128,7 @@ function startServer() {
     const hello = user && withMuse && url.pathname === '/'
       ? `<script>setTimeout(() => { self.link = chrome.runtime.connect('${museId}'); link.postMessage({ type: 'link.hello', user: '${user}' }); }, 400)</script>`
       : '';
-    return send(200, `<!doctype html><title>muse</title><p>muse${data}${hello}`, { 'content-type': 'text/html' });
+    return send(200, `<!doctype html><title>muse</title><script src="/_next/static/chunks/usage.js"></script><p>muse${data}${hello}`, { 'content-type': 'text/html' });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -478,6 +495,48 @@ async function main() {
       assert.equal(await museUser(), 'B');
     });
 
+    const rowOf = (name) => popup.eval(`(() => {
+      const row = [...document.querySelectorAll('#accounts li')].find((item) => item.querySelector('.account').textContent === '${name}');
+      const { x, y, width, height } = row.querySelector('.usage').getBoundingClientRect();
+      const bar = row.querySelector('.bar');
+      return {
+        text: row.querySelector('.usage').textContent,
+        details: row.title,
+        low: bar.classList.contains('low'),
+        filled: Math.round((100 * bar.firstChild.getBoundingClientRect().width) / bar.clientWidth),
+        clickable: document.elementFromPoint(x + width / 2, y + height / 2).matches('.account, li.current *, li.current'),
+        fits: row.querySelector('.usage').scrollWidth <= row.querySelector('.usage').clientWidth && document.documentElement.scrollWidth <= innerWidth,
+      };
+    })()`);
+
+    await check('shows how much of its limit each account has left', async () => {
+      await until(async () => (await rowOf('B')).text === '18% left, 125.0 h, now', 'the usage of B');
+      assert.equal((await rowOf('A')).text, '72% left, 125.0 h, now');
+      const b = await rowOf('B');
+      assert.deepEqual([b.low, b.filled], [true, 18]);
+      assert.match(b.details, /^B\nUsage limit: 18% left, 82% used\nResets in 125\.0 h \(.+\)\nChecked now \(.+\)$/);
+      const a = await rowOf('A');
+      assert.deepEqual([a.low, a.filled, a.clickable, a.fits], [false, 72, true, true]);
+      assert.deepEqual(website.usageRequests, ['A', 'B']);
+    });
+
+    await check('finds the usage again after a new version of the website', async () => {
+      website.action = `40${'b2'.repeat(20)}`;
+      website.percentUsed.B = 85;
+      await editAccounts(`for (const { usage } of accounts) usage.checkedAt -= 3 * 60 * 60 * 1000;`);
+      await refresh();
+      await until(async () => (await rowOf('B')).text === '15% left, 125.0 h, now', 'the new usage of B');
+      assert.equal((await rowOf('A')).text, '72% left, 125.0 h, 3 h ago');
+      // An answer that can't be read keeps the last one, with its time.
+      website.percentUsed.B = null;
+      await editAccounts(`for (const { usage } of accounts) usage.checkedAt -= 60 * 60 * 1000;`);
+      await refresh();
+      await until(async () => /Couldn’t be updated/.test((await rowOf('B')).details), 'the failure');
+      assert.equal((await rowOf('B')).text, '15% left, 125.0 h, 1 h ago');
+      assert.equal(await shown('error'), false);
+      website.percentUsed.B = 82;
+    });
+
     // The files that Chrome keeps the extension's data in.
     const onDisk = () => {
       const folder = path.join(profile, 'Default', 'Local Extension Settings', extensionId(switcherDir));
@@ -500,7 +559,9 @@ async function main() {
     });
 
     await check('encrypts the accounts of an older version on the first start', async () => {
-      const before = await stored('accounts');
+      // The popup reads the usage again, which has its own check.
+      const accounts = async () => (await stored('accounts')).map(({ usage, ...account }) => account);
+      const before = await accounts();
       await popup.eval(`(async () => {
         const { consent, ...plain } = await (await ${openVault}).get(null);
         await chrome.storage.local.remove('consent');
@@ -516,7 +577,7 @@ async function main() {
       assert.equal(await shown('consent'), true);
       await click('#agree');
       assert.equal(await text('status'), 'Signed in as B');
-      assert.deepEqual(await stored('accounts'), before);
+      assert.deepEqual(await accounts(), before);
     });
 
     if (withMuse) await check('problem reproduced: a login change alone does not bring Muse to the new account', async () => {
@@ -658,7 +719,7 @@ async function main() {
       await refresh();
       assert.equal(await text('status'), 'This account isn’t saved yet');
       if (process.env.SCREENSHOT) {
-        await popup.call('Emulation.setDeviceMetricsOverride', { width: 320, height: 440, deviceScaleFactor: 2, mobile: false });
+        await popup.call('Emulation.setDeviceMetricsOverride', { width: 470, height: 440, deviceScaleFactor: 2, mobile: false });
         fs.writeFileSync(`${process.env.SCREENSHOT}-which.png`, Buffer.from((await popup.call('Page.captureScreenshot')).data, 'base64'));
         await popup.call('Emulation.clearDeviceMetricsOverride');
       }
@@ -853,7 +914,7 @@ async function main() {
       if (withMuse) await popup.eval(`chrome.management.setEnabled('${extensionId(museDir)}', true)`);
       for (const scheme of ['light', 'dark']) {
         await popup.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-        await popup.call('Emulation.setDeviceMetricsOverride', { width: 320, height: 420, deviceScaleFactor: 2, mobile: false });
+        await popup.call('Emulation.setDeviceMetricsOverride', { width: 470, height: 420, deviceScaleFactor: 2, mobile: false });
         await refresh();
         const { data } = await popup.call('Page.captureScreenshot');
         fs.writeFileSync(`${process.env.SCREENSHOT}-${scheme}.png`, Buffer.from(data, 'base64'));

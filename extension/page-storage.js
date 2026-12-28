@@ -1,5 +1,5 @@
-// Reads and writes the page data of muse.ai. Used by the worker for tabs, and by the
-// hidden page (offscreen.html) for its own muse.ai frame.
+// Reads and writes the page data of muse.ai. Used by the worker for tabs, and by
+// frame.js for the muse.ai frame of the hidden page.
 
 // Runs inside a muse.ai page. Returns its localStorage.
 function readPageStorage(origin, keepPrefix) {
@@ -32,9 +32,3 @@ function writePageStorage(origin, keepPrefix, entries, deadline) {
 }
 
 globalThis.pageStorage = { readPageStorage, writePageStorage };
-
-// In the frame of the hidden page: does what the worker asks for.
-if (globalThis.location?.ancestorOrigins?.[0] === `chrome-extension://${globalThis.chrome?.runtime?.id}`) {
-  const port = chrome.runtime.connect({ name: 'page-storage' });
-  port.onMessage.addListener(({ run, args }) => port.postMessage({ result: globalThis.pageStorage[run](...args) }));
-}

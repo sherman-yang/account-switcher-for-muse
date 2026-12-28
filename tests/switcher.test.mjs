@@ -29,7 +29,7 @@ const login = (user) => [
 function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } } = {}) {
   const chrome = {
     jar: structuredClone(cookies),
-    store: { consent: 1 },
+    store: { consent: 2 },
     museLog: [],
     reloads: 0,
     badge: '',
@@ -84,7 +84,7 @@ function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } }
   chrome.offscreen = {
     createDocument: async ({ url }) => {
       chrome.hidden.push(url);
-      chrome.connect?.({ name: 'page-storage', sender: { id: 'self', origin: 'https://muse.ai' } });
+      chrome.connect?.({ name: 'hidden-page', sender: { id: 'self', origin: 'https://muse.ai' } });
     },
     closeDocument: async () => void chrome.hidden.push('close'),
   };

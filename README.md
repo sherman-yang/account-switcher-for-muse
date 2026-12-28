@@ -9,11 +9,12 @@ A Chrome extension that switches between your [muse.ai](https://muse.ai) account
 
 > Unofficial. This project is not affiliated with, endorsed by or sponsored by Meta.
 
-<img src="assets/screenshot.png" alt="The popup with three saved accounts" width="320">
+<img src="assets/screenshot.png" alt="The popup with three saved accounts, with the usage that each one has left" width="470">
 
 ## Features
 
 - **Website and Muse extension together:** one click moves all normal muse.ai tabs and the Muse extension to the same account.
+- **Usage at a glance:** see how much of its usage limit each account has left and when it resets.
 - **Works without the Muse extension:** it then switches only the website.
 - **Recognizes accounts by ID:** a login that muse.ai renews stays linked to its account.
 - **Safe switching:** if a switch fails or is cut off, your previous account is put back.
@@ -83,6 +84,18 @@ Click the extension icon, then an account. This works on any page:
 
 **The Muse side panel closes when you switch, and you have to open it again:** press Alt+Shift+C or click the icon of the Muse extension. Chrome doesn't let one extension open the side panel of another, so this can't happen by itself.
 
+### See the usage
+
+Each account shows a bar and a short text such as `72% left, 137.4 h, 3 h ago`: what is left of its usage limit, the time until the limit resets, and when this was checked. Point at the account for the exact times. The bar turns orange below 20%.
+
+Only the account that you are signed in to can be checked. That happens when you open the popup, at most once a minute, and after a switch. The other accounts show their last numbers, which can be out of date if you use them elsewhere or if Muse runs scheduled tasks for them.
+
+| Text | Meaning |
+| --- | --- |
+| `reset, 30 h ago` | The limit was reset after the last check. Switch to the account to see the new numbers |
+| `not checked` | The account hasn't been checked yet. Switch to it once |
+| `unavailable` | muse.ai didn't tell the usage. Switching works as usual |
+
 ### Sort
 
 Drag an account up or down with the mouse. With the keyboard, select an account that is not active and press Alt+↑ or Alt+↓. The order is saved.
@@ -111,6 +124,8 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 
 **Page data.** The page data of the old account is saved before that of the new one is put in. This needs a loaded muse.ai page. If there is none and the Muse extension is on, a hidden page of this extension loads a small one (`robots.txt`) for a moment, because the side panel uses the same page data. Without the Muse extension it happens when the next page loads.
 
+**Usage.** A hidden page of this extension loads `robots.txt` of muse.ai and calls the same function as the settings page of the website (`fetchSubscriptionAction`). The ID of that function changes with new versions of the website. The extension looks it up in the public code of the website, which it reads as text and never runs. An answer is discarded if another account has signed in meanwhile, and numbers that can't be read are never estimated. A switch goes first: a check that hasn't sent its request yet is dropped.
+
 **Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it.
 
 **Not touched:** the data of SessionShift (entries that start with `__ext_`), logins of other websites and other extensions. A muse.ai tab with its own SessionShift login keeps its account. It reloads the same page, or opens the home page if it shows the account that you switch away from.
@@ -120,19 +135,19 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 See also the [privacy policy](PRIVACY.md).
 
 - **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data.
-- **What is saved:** the names you enter, account IDs, muse.ai cookies and muse.ai page data.
+- **What is saved:** the names you enter, account IDs, muse.ai cookies, muse.ai page data, and the usage of each account with the time of the check.
 - **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
 - **Encryption:** everything is encrypted with AES-256-GCM. The key is made on your computer, and code can't export it. It is kept in the IndexedDB of the extension, in the same Chrome profile, so a person or program that can copy your whole profile may still be able to use the saved logins. Don't use this extension on a shared computer.
 - **If the key is missing or damaged:** the popup says so and nothing is changed. The saved accounts can't be recovered then. Remove the extension, add it again and save your accounts again.
 - **Who can read it in Chrome:** only the background worker and the popup of this extension, not scripts inside web pages.
-- **Network:** the extension contacts only muse.ai. It reads the home page to find out which account is signed in, opens the home page or the sign-in page in tabs, and loads `robots.txt` in a hidden page.
+- **Network:** the extension contacts only muse.ai. It reads the home page to find out which account is signed in, opens the home page or the sign-in page in tabs, loads `robots.txt` in a hidden page, and asks for the usage of that account.
 
 | Permission | Used for |
 | --- | --- |
 | `cookies`, `*://*.muse.ai/*` | Read and replace the muse.ai login, identify the account |
 | `management` | See whether the Muse extension is installed and on, and restart it |
 | `scripting` | Swap the page data inside muse.ai pages |
-| `offscreen` | Swap the page data in a hidden page when no muse.ai tab is open |
+| `offscreen` | Ask for the usage in a hidden page, and swap the page data there when no muse.ai tab is open |
 | `storage`, `unlimitedStorage` | Save the accounts on your computer |
 
 ## Limitations
@@ -140,6 +155,7 @@ See also the [privacy policy](PRIVACY.md).
 - The extension relies on details of muse.ai that are not documented and can change at any time:
   - The login cookie is called `hatch_sess`. If that changes, the popup shows "Not signed in to muse.ai" and nothing wrong is saved.
   - If the account ID can't be read from the home page, you have to choose the account name again each time the cookie changes.
+  - The usage comes from an internal function of the website. If that changes, the usage is missing or keeps its old time, and switching still works.
   - The sign-in page skips suggested accounts because of its `aymh_complete` parameter. If that stops working, the list appears again, and signing in still works.
 - When a saved login has ended on the server, sign in again. The saved login is then updated.
 - Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
@@ -154,14 +170,14 @@ The extension is plain JavaScript without a build step.
 
 | Path | Content |
 | --- | --- |
-| `extension/` | The extension: background worker, switching logic, encryption and popup |
+| `extension/` | The extension: background worker, switching logic, usage, encryption and popup |
 | `tests/` | Logic tests and end-to-end checks |
 | `assets/` | Source of the icon and the screenshot |
 | `store/` | Chrome Web Store listing, its images and the scripts that create the images and the ZIP file |
 
 The tests need Node.js 22 or later. The end-to-end checks also need `openssl` and Chrome for Testing. They use the browser that Playwright has downloaded (`npx playwright install chromium`), or the one in `CHROME=/path/to/browser`. They run with a temporary profile and a local stand-in for muse.ai, so your own accounts are not used.
 
-Logic, encryption, failure cases and the rules of the Chrome Web Store:
+Logic, usage, encryption, failure cases and the rules of the Chrome Web Store:
 
 ```bash
 node --test tests/*.test.mjs
