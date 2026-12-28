@@ -1,5 +1,6 @@
 # Account Switcher for Muse
 
+[![Chrome 应用商店](https://img.shields.io/chrome-web-store/v/dkbbjpmjhicnpilpefmabmigaamjpken)](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [English](README.md) | **简体中文**
@@ -37,6 +38,16 @@
 
 ## 安装
 
+### 从 Chrome 应用商店安装（推荐）
+
+1. 在 Chrome 应用商店打开 [Account Switcher for Muse](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)。
+2. 点**添加至 Chrome**并确认。
+3. 把插件固定到工具栏。
+
+Chrome 会自动更新它。移除插件会删除已保存的账号。
+
+### 从源代码安装
+
 1. 下载本仓库，或者克隆：
 
    ```bash
@@ -48,6 +59,8 @@
 4. 把插件固定到工具栏。
 
 更新时，先获取最新代码，再到 `chrome://extensions` 里点这个插件的刷新按钮。不要移除插件，也不要移动或重命名它的文件夹，否则已保存的账号会被删除。
+
+两个版本同一时间只用一个。它们不共用已保存的账号，所以换用另一个版本后，需要重新保存账号。
 
 ## 使用
 

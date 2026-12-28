@@ -1,5 +1,6 @@
 # Account Switcher for Muse
 
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/dkbbjpmjhicnpilpefmabmigaamjpken)](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **English** | [简体中文](README.zh-CN.md)
@@ -37,6 +38,16 @@ Some tools give a single tab its own login. The Muse extension doesn't use the l
 
 ## Installation
 
+### From the Chrome Web Store (recommended)
+
+1. Open [Account Switcher for Muse](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken) in the Chrome Web Store.
+2. Click **Add to Chrome** and confirm.
+3. Pin the extension to the toolbar.
+
+Chrome keeps it up to date. Removing the extension deletes your saved accounts.
+
+### From source
+
 1. Download this repository, or clone it:
 
    ```bash
@@ -48,6 +59,8 @@ Some tools give a single tab its own login. The Muse extension doesn't use the l
 4. Pin the extension to the toolbar.
 
 To update, get the latest code and click the refresh button of the extension in `chrome://extensions`. Don't remove the extension and don't move or rename its folder, because that deletes your saved accounts.
+
+Use only one of the two versions at a time. They don't share saved accounts, so after changing from one to the other, save your accounts again.
 
 ## Usage
 
