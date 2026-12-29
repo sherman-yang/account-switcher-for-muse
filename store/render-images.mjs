@@ -25,19 +25,19 @@ function findBrowser() {
 fs.cpSync(path.join(root, 'extension'), path.join(work, 'popup'), { recursive: true });
 fs.writeFileSync(
   path.join(work, 'popup/stub.js'),
-  `const names = { list: ['Personal', 'Work', 'Testing'], save: ['Personal'], consent: [] }[location.hash.slice(1)];
+  `const names = { list: ['Personal', 'Work', 'Testing'], usage: ['Personal', 'Work', 'Testing'], task: ['Personal', 'Work', 'Testing'] }[location.hash.slice(1)];
 const hours = (count) => Date.now() + count * 60 * 60 * 1000;
 const usage = [[28, 37.45, 0], [82, 62.55, -3.5], [45, 90.25, -1.5]].map(([percentUsed, reset, checked]) => ({ percentUsed, resetsAt: hours(reset), checkedAt: hours(checked) }));
 const reply = {
   ok: true, signedIn: true, muse: 'enabled', lastError: null,
-  needsConsent: location.hash === '#consent',
+  needsConsent: false,
   sortByReset: true,
   askFirst: true,
-  activeId: location.hash === '#list' ? '0' : null,
+  activeId: '0',
   accounts: names.map((name, i) => ({ id: String(i), name, identified: true, usage: usage[i] })),
 };
-window.chrome = { permissions: { contains: async () => true }, runtime: { sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
-if (location.hash === '#save') addEventListener('load', () => setTimeout(() => (document.getElementById('name').value = 'Work'), 100));`,
+window.chrome = { permissions: { contains: async () => true }, tabGroups: { query: async () => [{ title: '▶️ Muse\\u2060\\uFE09\\uFE0D\\uFE00\\uFE0A' }] }, runtime: { sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
+if (location.hash === '#task') addEventListener('load', () => setTimeout(() => document.querySelector('[data-id="1"] .account').click(), 100));`,
 );
 const popup = path.join(work, 'popup/popup.html');
 fs.writeFileSync(popup, fs.readFileSync(popup, 'utf8').replace('<script type="module"', `<style>body { font-family: ${FONT} }</style><script src="stub.js"></script><script type="module"`));
@@ -77,6 +77,9 @@ iframe { width: 470px; border: 0; transform-origin: 0 0; color-scheme: ${colors.
 .places { display: grid; gap: 40px }
 .place { width: 190px; padding: 22px 0; border-radius: 22px; background: #fffdf9; box-shadow: 0 14px 40px #0002; text-align: center; font-size: 21px; font-weight: 600 }
 .place i { display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 50%; background: #f0d59a; color: #5c430f; font: 700 28px ${FONT} }
+.usage { display: grid; gap: 28px }
+.parts { display: flex; justify-content: space-between }
+.place b { font-size: 26px }
 .place small { display: block; margin-top: 4px; color: #6b574b; font-size: 17px; font-weight: 400 }`,
   `<div class="text">${icon}<h1>${title}</h1><p>${subtitle}</p></div><div class="right">${right}</div>`);
 }
@@ -85,6 +88,11 @@ const place = (name) => `<div class="place"><i>P</i>${name}<small>Personal</smal
 const together = `${frame('list', 0.71)}
 <div class="arrows"><svg viewBox="0 0 60 260"><path d="M4 130C40 130 20 50 52 50M40 38l13 12-13 12M4 130c36 0 16 80 48 80M40 198l13 12-13 12"/></svg></div>
 <div class="places">${place('Website')}${place('Muse extension')}</div>`;
+
+// The parts of the text that an account shows, here Work.
+const part = (value, meaning) => `<div class="place"><b>${value}</b><small>${meaning}</small></div>`;
+const explained = `<div class="usage">${frame('usage', 1.3)}
+<div class="parts">${part('18% left', 'of its usage limit')}${part('62.5 h', 'until it resets')}${part('3 h ago', 'last checked')}</div></div>`;
 
 // Two accounts and the arrows of the icon.
 const artwork = (size) => `<div class="art"><b style="background:#fdeedd;color:#7a3a1f">P</b>
@@ -98,8 +106,8 @@ const banner = 'body { display: flex; align-items: center; justify-content: cent
 const images = {
   'store/images/1-switch.png': [1280, 800, 1, screenshot('Switch Muse accounts in one click', 'On the website and in the Muse extension together. See what each account has left.', frame('list', 1.24))],
   'store/images/2-together.png': [1280, 800, 1, screenshot('Website and extension in sync', 'Tools that change a single tab leave the extension behind. This one moves both.', together).replace('.text { width: 500px }', '.text { width: 430px }')],
-  'store/images/3-save.png': [1280, 800, 1, screenshot('Save each account once', 'Sign in, give it a name, done.', frame('save', 1.24))],
-  'store/images/4-consent.png': [1280, 800, 1, screenshot('Nothing is saved before you agree', 'You see exactly what the extension keeps.', frame('consent', 1.24))],
+  'store/images/3-usage.png': [1280, 800, 1, screenshot('See what each account has left', 'The usage limit that resets soonest comes first.', explained).replace('.text { width: 500px }', '.text { width: 440px }')],
+  'store/images/4-ask-first.png': [1280, 800, 1, screenshot('Asks before it stops a task', 'If Muse is working in your Chrome, you decide first.', frame('task', 1.24))],
   'store/images/5-private.png': [1280, 800, 1, screenshot('Encrypted, and only on your computer', 'No server, no tracking, no ads.', frame('list', 1.24), dark)],
   'store/images/promo-small.png': [440, 280, 1, base(440, 280, banner, artwork(120))],
   'store/images/promo-marquee.png': [1400, 560, 1, base(1400, 560, `${banner} body { gap: 110px; color: #fff } h1 { font-size: 78px; line-height: 1.1; letter-spacing: -2px }`, `${artwork(210)}<h1>Account<br>Switcher</h1>`)],

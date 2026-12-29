@@ -71,6 +71,24 @@ test('the listing leads to the repository', () => {
   assert.match(listing, /^\| Support URL \| Empty,/m);
 });
 
+test('the popup leads to the support section, the reviews and the repository', () => {
+  const popup = read('extension/popup.html');
+  const store = `https://chromewebstore.google.com/detail/account-switcher-for-muse/${JSON.parse(read('store/release.json')).store_id}`;
+  for (const url of [`${store}/support`, `${store}/reviews`, repository]) {
+    assert.ok(popup.includes(`href="${url}" target="_blank"`), url);
+  }
+});
+
+test('the issue forms ask for no more than three answers and warn about login data', () => {
+  const forms = fs.readdirSync(path.join(root, '.github/ISSUE_TEMPLATE')).filter((file) => file !== 'config.yml');
+  assert.deepEqual(forms.sort(), ['idea.yml', 'problem.yml']);
+  for (const file of forms) {
+    const form = read(`.github/ISSUE_TEMPLATE/${file}`);
+    assert.equal(form.match(/^  - type: (textarea|input|dropdown)$/gm).length, 3, file);
+  }
+  assert.match(read('.github/ISSUE_TEMPLATE/problem.yml'), /no cookies/);
+});
+
 test('the test instructions fit', () => {
   const lines = listing.split('## Test instructions')[1].match(/^>.*$/gm).map((line) => line.replace(/^> ?/, ''));
   assert.ok(lines.length > 5);

@@ -1,18 +1,19 @@
 Switch between multiple Muse accounts in one click, on the website AND in the Muse extension at the same time, without logging out.
 
-NEW IN 2.2
+NEW IN 2.3
 Ask first: if the side panel is busy with a task in your own Chrome, you can be warned before a change stops it.
+Quick feedback: the popup now has a link for ideas and problems.
 
 WHY IT IS DIFFERENT
-Tools that change the login of a single tab leave the extension behind: the tab is on your work profile, while the side panel still uses the personal one. This one moves both to the same account, together.
+Tools that change the login of a single tab leave the extension behind: the tab is on your work profile, while the side panel still uses the personal one. This one moves both to the same profile, together.
 
 WHAT YOU GET
+- Usage limit tracker: see how much each profile has left and when it resets
 - Website and extension in sync after every change
 - Multi-account made simple: personal, work and client profiles in one list
 - Works on the website alone if you don't use the side panel
 - Your previous login comes back if anything goes wrong
 - Page settings are kept apart for each profile
-- See how much usage each profile has left and when it resets
 - The soonest reset comes first, or drag to your own order
 
 HOW TO START
@@ -28,11 +29,10 @@ Saved logins stay on your computer, encrypted with AES-256. No server, no tracki
 FREE AND OPEN SOURCE
 The source code is public under the MIT license.
 
-LIKE IT? HAVE AN IDEA?
-- Rate it and leave an honest review here in the store
-- Questions, problems, feedback or ideas: write them in the Support section of this page
-- Tell a friend with the Share button
+WHAT SHOULD COME NEXT?
+How many accounts do you switch between, and what still annoys you? Tell me in the Support section of this page. The warning before a task stops was a user's idea.
+- Useful? Leave an honest review here in the store
+- Know someone who needs this? Use the Share button
 - Give it a star on GitHub: https://github.com/sherman-yang/account-switcher-for-muse
-I read every message. Thank you!
 
 Unofficial: not affiliated with, endorsed by or sponsored by Meta. Muse is a trademark of Meta.

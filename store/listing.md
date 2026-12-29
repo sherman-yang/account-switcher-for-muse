@@ -13,7 +13,7 @@ The texts and answers for the [developer dashboard](https://chrome.google.com/we
 | Description, English (default) | `description.en.txt` |
 | Description, other languages | `description.<language>.txt`, one for each folder in `extension/_locales/` |
 | Category | Tools |
-| Screenshots (1280×800), in this order | `images/1-switch.png`, `images/2-together.png`, `images/3-save.png`, `images/4-consent.png`, `images/5-private.png` |
+| Screenshots (1280×800), in this order | `images/1-switch.png`, `images/2-together.png`, `images/3-usage.png`, `images/4-ask-first.png`, `images/5-private.png` |
 | Small promo tile (440×280) | `images/promo-small.png` |
 | Marquee promo tile (1400×560) | `images/promo-marquee.png` |
 | Homepage URL | `https://github.com/sherman-yang/account-switcher-for-muse` |

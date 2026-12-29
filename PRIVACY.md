@@ -39,7 +39,7 @@ The data is saved only in your Chrome profile on your computer. It is encrypted 
 
 ## Who the data is shared with
 
-Nobody. The extension has no server, no analytics and no advertising, and it does not sell or transfer data. It sends requests only to muse.ai, over HTTPS. Your logins are sent there in the same way as when you use the website. What muse.ai does with your data is covered by Meta's own privacy policy.
+Nobody. The extension has no server, no analytics and no advertising, and it does not sell or transfer data. It sends requests only to muse.ai, over HTTPS. The links in the popup open the Chrome Web Store or GitHub in a new tab when you click them, without any of your data. Your logins are sent there in the same way as when you use the website. What muse.ai does with your data is covered by Meta's own privacy policy.
 
 ## How long the data is kept
 

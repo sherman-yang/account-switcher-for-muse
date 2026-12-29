@@ -1,0 +1,38 @@
+name: Problem
+description: Something doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling me. Any language is fine. **Never post cookies or other login data**, and check your screenshots for email addresses.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What did you do, and what happened?
+      placeholder: |
+        1. I clicked my second account.
+        2. The popup said "…".
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you use Muse?
+      options:
+        - muse.ai in a tab
+        - The Muse side panel
+        - Both
+  - type: input
+    id: version
+    attributes:
+      label: Version of this extension and of Chrome
+      description: You find them in chrome://extensions and chrome://version.
+      placeholder: 2.3.0, Chrome 149
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private data
+      options:
+        - label: My text and pictures show no cookies, email addresses or other login data.
+          required: true

@@ -1,18 +1,19 @@
 Changez de compte Muse en un clic, sur le site ET dans l’extension Muse en même temps, sans vous déconnecter.
 
-NOUVEAU DANS LA 2.2
+NOUVEAU DANS LA 2.3
 Demander d’abord : si une tâche est en cours dans votre propre Chrome, vous pouvez recevoir un avertissement avant son arrêt.
+Donnez votre avis facilement : la fenêtre contient un lien pour vos idées et problèmes.
 
 CE QUI CHANGE TOUT
 Les outils qui modifient un seul onglet n’atteignent pas l’extension : l’onglet affiche un compte, le panneau latéral en utilise encore un autre. Celui-ci place les deux sur le même compte.
 
 CE QUE VOUS OBTENEZ
+- Limite d’utilisation en un coup d’œil : ce qu’il reste à chaque profil et la date de remise à zéro
 - Le site et l’extension restent d’accord après chaque changement
 - Vos profils personnels, professionnels et clients dans une liste
 - Fonctionne avec le site seul, sans le panneau latéral
 - En cas de problème, votre connexion précédente revient
 - Les réglages de page restent séparés pour chaque profil
-- Affiche l’utilisation restante de chaque profil et la date de remise à zéro
 - La remise à zéro la plus proche en premier, ou votre ordre par glisser-déposer
 
 POUR COMMENCER
@@ -28,11 +29,10 @@ Les connexions enregistrées restent sur votre ordinateur, chiffrées avec AES-2
 GRATUIT ET OPEN SOURCE, INTERFACE EN ANGLAIS
 Le code source est public, sous licence MIT.
 
-ÇA VOUS PLAÎT ? UNE IDÉE ?
-- Donnez une note et un avis sincère ici, dans la boutique
-- Questions, problèmes, remarques ou idées : écrivez-les dans la section Assistance de cette page
-- Parlez-en à un ami avec le bouton Partager
+ET ENSUITE ?
+Entre combien de profils passez-vous, et qu’est-ce qui vous gêne encore ? Dites-le dans la section Assistance de cette page. L’avertissement avant l’arrêt d’une tâche était l’idée d’un utilisateur.
+- Utile ? Laissez un avis sincère ici, dans la boutique
+- Vous connaissez quelqu’un qui en a besoin ? Utilisez le bouton Partager
 - Ajoutez une étoile sur GitHub : https://github.com/sherman-yang/account-switcher-for-muse
-Je lis tous les messages. Merci !
 
 Non officiel : sans lien avec Meta, ni approuvé ni parrainé par Meta. Muse est une marque de Meta.

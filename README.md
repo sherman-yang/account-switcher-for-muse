@@ -5,9 +5,11 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A Chrome extension that switches between your [muse.ai](https://muse.ai) accounts in one click, **on the website and in the Muse extension (Muse from Meta) at the same time**.
+A Chrome extension that switches between your [muse.ai](https://muse.ai) accounts in one click, **on the website and in the Muse extension (Muse from Meta) at the same time**. It also shows how much of its usage limit each account has left.
 
 > Unofficial. This project is not affiliated with, endorsed by or sponsored by Meta.
+
+**[Install it from the Chrome Web Store](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)**, free and open source.
 
 <img src="assets/screenshot.png" alt="The popup with three saved accounts, with the usage that each one has left" width="470">
 
@@ -85,6 +87,8 @@ Click the extension icon, then an account. This works on any page:
 
 **The Muse side panel closes when you switch, and you have to open it again:** press Alt+Shift+C or click the icon of the Muse extension. Chrome doesn't let one extension open the side panel of another, so this can't happen by itself.
 
+**Did it work?** Then [give this repository a star](https://github.com/sherman-yang/account-switcher-for-muse). Many rankings on GitHub depend on stars, so each one helps other people with two Muse accounts to find it.
+
 ### Keep a task from being stopped
 
 If Muse is working in your own Chrome through its extension, switching stops that task, and it can't be resumed. The popup asks once what you want:
@@ -123,6 +127,32 @@ Untick it to use your own order. Drag an account up or down with the mouse, or s
 - If you see "This account isn’t saved yet", check which account muse.ai shows, then click its name under "Which account is this?". A wrong choice replaces the saved login of that account. If it is none of them, save it under a new name.
 - To rename the account you are signed in to, remove it and save it again under the new name.
 - A red `!` on the icon means that the last action failed. Open the popup to see why.
+
+## Questions
+
+### How do I switch between multiple Muse accounts in Chrome?
+
+Install Account Switcher for Muse, save each account once under a name, and click a name to switch. The muse.ai tabs and the Muse extension move to that account together, and you don't have to sign out. See [Usage](#usage).
+
+### Why does the Muse extension stay on my old account?
+
+It signs in with the muse.ai cookies that all of Chrome shares, and then remembers the result. We tested it: changing only the login cookie leaves the extension on the old account until it is restarted. Tools that give a single tab its own login don't change the shared cookies at all. That is why this extension replaces the cookies and restarts the Muse extension.
+
+### Can I see how much of my Muse usage limit is left?
+
+Yes. Each saved account shows how much is left, when the limit resets and when that was checked. Only the account you are signed in to can be checked, so the others show their last numbers.
+
+### Does switching stop a task that Muse is working on?
+
+Only if Muse is working in your own Chrome through its extension. You can be asked before that happens. A switch doesn't stop tasks on Muse's remote computer.
+
+### Where are my logins saved?
+
+Only in Chrome on your computer, encrypted with AES-256. There is no server, and the developer never receives them. Don't use the extension on a shared computer, because the key is kept in the same Chrome profile.
+
+### Can I use two Muse accounts at the same time?
+
+Not with this extension: all normal muse.ai tabs and the Muse extension use one account at a time. For two at once, use two Chrome profiles, each with its own login.
 
 ## How it works
 
@@ -235,14 +265,36 @@ store/package.sh
 
 ## Support this project
 
-- Give this repository a star.
+- Give this repository a star, so that others find it.
 - [Rate it and leave an honest review](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/reviews) in the Chrome Web Store.
+- Talk about ideas and vote on what comes next in the [discussions](https://github.com/sherman-yang/account-switcher-for-muse/discussions).
 - Ask questions and send problems, feedback or ideas in the [Support section of the store](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/support).
 - Share the [store page](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken) with a friend.
 
+## Make it your own
+
+Fork it and change what you like. The MIT license allows that, also for your own product. To use it for another website, start with the parts that are specific to Muse:
+
+| Part | Where |
+| --- | --- |
+| Website and its login cookie | `HOST` and `SESSION_COOKIE` in `extension/switcher.js`, `host_permissions` and `content_scripts` in `extension/manifest.json`, the frame in `extension/offscreen.html` |
+| Sign-in page, and how an account is recognized | `SIGN_IN_URL` and `VIEWER_ID` in `extension/switcher.js` |
+| The extension that is restarted | `MUSE_EXTENSION_ID` in `extension/switcher.js` |
+| Usage | `extension/usage.js`, and `USAGE_ACTION` in `extension/switcher.js` |
+| Notice of running tasks | `extension/muse-tasks.js` |
+
+Putting the old account back after a failed switch, the encryption (`extension/vault.js`) and the popup mostly don't depend on Muse. Read the terms of the other website first, and give your version its own name and icon.
+
+Did you build something with it? Show it in [Show and tell](https://github.com/sherman-yang/account-switcher-for-muse/discussions/categories/show-and-tell).
+
 ## Contributing
 
-Issues and pull requests are welcome. Please run the tests before you open a pull request, and never include cookies or other login data in an issue.
+Every idea, question and pull request is welcome, also a first one. The [contribution guide](CONTRIBUTING.md) shows how to start in a few minutes. Small tasks are labeled [good first issue](https://github.com/sherman-yang/account-switcher-for-muse/labels/good%20first%20issue).
+
+- [Suggest an idea](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=idea.yml)
+- [Report a problem](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=problem.yml)
+
+Never include cookies or other login data in an issue.
 
 ## License
 

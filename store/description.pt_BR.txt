@@ -1,18 +1,19 @@
 Troque entre várias contas do Muse com um clique, no site E na extensão do Muse ao mesmo tempo, sem sair da conta.
 
-NOVIDADES DA 2.2
+NOVIDADES DA 2.3
 Perguntar antes: se houver uma tarefa em andamento no seu próprio Chrome, você pode receber um aviso antes que ela seja interrompida.
+Opine com facilidade: a janela agora tem um link para ideias e problemas.
 
 POR QUE É DIFERENTE
 Ferramentas que mudam uma única aba não alcançam a extensão: a aba mostra um perfil e o painel lateral continua com outro. Esta leva os dois para o mesmo lugar.
 
 O QUE VOCÊ GANHA
+- Limite de uso à vista: quanto resta em cada perfil e quando ele é renovado
 - Site e extensão sempre iguais depois de cada troca
 - Perfis pessoais, de trabalho e de clientes em uma lista
 - Funciona só com o site se você não usa o painel lateral
 - Se algo falhar, seu login anterior volta
 - As configurações da página ficam separadas para cada perfil
-- Mostra quanto uso resta em cada perfil e quando ele é renovado
 - Primeiro o que renova antes, ou arraste para criar sua própria ordem
 
 COMO COMEÇAR
@@ -28,11 +29,10 @@ Os logins salvos ficam no seu computador, criptografados com AES-256. Sem servid
 GRATUITO E DE CÓDIGO ABERTO, INTERFACE EM INGLÊS
 O código-fonte é público, com licença MIT.
 
-GOSTOU? TEM UMA IDEIA?
-- Dê uma nota e deixe uma avaliação sincera aqui na loja
-- Perguntas, problemas, comentários ou ideias: escreva na seção Suporte desta página
-- Conte a um amigo com o botão Compartilhar
+O QUE DEVE VIR A SEGUIR?
+Quantos perfis você alterna e o que ainda incomoda? Conte na seção Suporte desta página. O aviso antes de interromper uma tarefa foi ideia de um usuário.
+- Foi útil? Deixe uma avaliação sincera aqui na loja
+- Conhece alguém que precisa disso? Use o botão Compartilhar
 - Dê uma estrela no GitHub: https://github.com/sherman-yang/account-switcher-for-muse
-Leio todas as mensagens. Agradeço muito!
 
 Não oficial: sem afiliação, aprovação ou patrocínio da Meta. Muse é uma marca da Meta.

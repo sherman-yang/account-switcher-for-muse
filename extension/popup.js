@@ -266,6 +266,8 @@ function knownName({ name }) {
 async function render(message, failure) {
   const [state, allowed] = await Promise.all([send('state'), chrome.permissions.contains(TAB_GROUPS).catch(() => false)]);
   setBusy(false);
+  // Also shown when loading fails, so that a problem can be reported.
+  $('feedback').hidden = Boolean(state.needsConsent);
   if (!state.ok) {
     $('status').textContent = 'Couldn’t load';
     $('error').textContent = state.error;

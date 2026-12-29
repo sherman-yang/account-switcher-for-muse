@@ -1,18 +1,19 @@
 Cambia entre varias cuentas de Muse con un clic, en la web Y en la extensión de Muse al mismo tiempo, sin cerrar sesión.
 
-NOVEDADES DE LA 2.2
+NOVEDADES DE LA 2.3
 Preguntar antes: si hay una tarea en marcha en tu propio Chrome, puedes recibir un aviso antes de que se detenga.
+Opina fácilmente: la ventana incluye un enlace para ideas y problemas.
 
 POR QUÉ ES DIFERENTE
 Las herramientas que cambian una sola pestaña no llegan a la extensión: la pestaña muestra una cuenta y el panel lateral sigue con otra. Esta lleva ambas a la misma cuenta.
 
 QUÉ OFRECE
+- Límite de uso a la vista: cuánto le queda a cada perfil y cuándo se renueva
 - Web y extensión siempre coordinadas después de cada cambio
 - Perfiles personales, de trabajo y de clientes en una lista
 - Funciona solo con la web si no usas el panel lateral
 - Si algo falla, vuelve tu sesión anterior
 - Los ajustes de página se guardan por separado para cada perfil
-- Muestra cuánto uso le queda a cada perfil y cuándo se renueva
 - Primero el que se renueva antes, o arrastra para crear tu propio orden
 
 CÓMO EMPEZAR
@@ -28,11 +29,10 @@ Los datos guardados se quedan en tu ordenador, cifrados con AES-256. Sin servido
 GRATIS Y DE CÓDIGO ABIERTO, INTERFAZ EN INGLÉS
 El código fuente es público, con licencia MIT.
 
-¿TE GUSTA? ¿TIENES UNA IDEA?
-- Puntúala y deja una reseña sincera aquí en la tienda
-- Preguntas, problemas, comentarios o ideas: escríbelos en la sección Ayuda de esta página
-- Cuéntaselo a un amigo con el botón Compartir
+¿QUÉ DEBERÍA VENIR AHORA?
+¿Cuántos perfiles alternas y qué te sigue molestando? Cuéntamelo en la sección Ayuda de esta página. El aviso antes de detener una tarea fue idea de un usuario.
+- ¿Te resulta útil? Deja una reseña sincera aquí en la tienda
+- ¿Conoces a alguien que lo necesite? Usa el botón Compartir
 - Dale una estrella en GitHub: https://github.com/sherman-yang/account-switcher-for-muse
-Leo todos los mensajes. ¡Gracias!
 
 No oficial: sin afiliación, aprobación ni patrocinio de Meta. Muse es una marca de Meta.

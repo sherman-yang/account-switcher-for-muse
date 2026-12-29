@@ -5,9 +5,11 @@
 
 [English](README.md) | **简体中文**
 
-一个 Chrome 插件，点一下就能切换你的 [muse.ai](https://muse.ai) 账号，**网页和 Muse 插件（Muse from Meta）同时切换**。
+一个 Chrome 插件，点一下就能切换你的 [muse.ai](https://muse.ai) 账号，**网页和 Muse 插件（Muse from Meta）同时切换**，还会显示每个账号的剩余额度。
 
 > 非官方项目，与 Meta 没有关联，也未获得 Meta 的认可或赞助。
+
+**[从 Chrome 应用商店安装](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)**，免费并开源。
 
 <img src="assets/screenshot.png" alt="弹窗中有三个已保存的账号，以及各自的剩余额度" width="470">
 
@@ -85,6 +87,8 @@ Chrome 会自动更新它。移除插件会删除已保存的账号。
 
 **切换时 Muse 侧边栏会关闭，需要你重新打开：** 按 Alt+Shift+C，或点 Muse 插件的图标。Chrome 不允许一个插件打开另一个插件的侧边栏，所以无法自动打开。
 
+**切换成功了？** 那就[给本仓库点个星](https://github.com/sherman-yang/account-switcher-for-muse)。GitHub 的很多排名取决于星数，每一颗都能帮助其他有两个 Muse 账号的人找到它。
+
 ### 避免任务被中断
 
 如果 Muse 正在通过它的插件操作你本机的 Chrome，切换会中断该任务，而且无法恢复。弹窗会问你一次想怎么处理：
@@ -123,6 +127,32 @@ Chrome 会自动更新它。移除插件会删除已保存的账号。
 - 如果看到 "This account isn’t saved yet"，先看 muse.ai 上显示的是哪个账号，再在 "Which account is this?" 下面点它的名称。选错会替换那个账号保存的登录。如果都不是，就用新名称保存。
 - 要给当前登录的账号改名，先删除它，再用新名称保存。
 - 图标上出现红色 `!` 表示上一次操作失败。打开弹窗可以看到原因。
+
+## 常见问题
+
+### 怎样在 Chrome 里切换多个 Muse 账号？
+
+安装 Account Switcher for Muse，给每个账号起个名称并保存一次，以后点名称就能切换。muse.ai 标签页和 Muse 插件会一起换到该账号，不需要退出登录。见[使用](#使用)。
+
+### 为什么 Muse 插件还停留在原来的账号？
+
+它用整个 Chrome 共享的 muse.ai cookie 登录，然后记住结果。我们测试过：只更换登录 cookie，插件会一直停留在原来的账号，直到重启。而给单个标签页单独登录的工具，根本不会改变共享的 cookie。所以本插件会替换这些 cookie，并重启 Muse 插件。
+
+### 能看到 Muse 额度还剩多少吗？
+
+可以。每个已保存的账号都会显示还剩多少、什么时候重置，以及何时检查的。只能检查当前登录的账号，其他账号显示上次的数字。
+
+### 切换会中断 Muse 正在做的任务吗？
+
+只有 Muse 正在通过它的插件操作你本机的 Chrome 时才会。你可以选择在中断之前先提醒。在 Muse 远程电脑上运行的任务不会因切换而中断。
+
+### 我的登录保存在哪里？
+
+只保存在你电脑上的 Chrome 里，并用 AES-256 加密。没有服务器，开发者也不会收到。密钥存放在同一个 Chrome 配置文件里，所以不要在共用的电脑上使用。
+
+### 能同时使用两个 Muse 账号吗？
+
+本插件不能：所有普通 muse.ai 标签页和 Muse 插件同一时间使用一个账号。如果要同时用两个，请使用两个 Chrome 配置文件，各自登录。
 
 ## 工作原理
 
@@ -235,14 +265,36 @@ store/package.sh
 
 ## 支持这个项目
 
-- 给本仓库点个星。
+- 给本仓库点个星，让更多人找到它。
 - 在 Chrome 应用商店[评分，并如实写下评价](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/reviews)。
+- 在[讨论区](https://github.com/sherman-yang/account-switcher-for-muse/discussions)讨论想法，并投票决定下一步做什么。
 - 有问题、故障、反馈或想法，请写在[商店的“支持”区](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken/support)。
 - 把[商店页面](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)分享给朋友。
 
+## 改成你自己的
+
+欢迎 fork，随意修改。MIT 许可证允许这样做，用在你自己的产品里也可以。如果想用于别的网站，请从 Muse 专用的部分开始：
+
+| 部分 | 位置 |
+| --- | --- |
+| 网站和它的登录 cookie | `extension/switcher.js` 里的 `HOST` 和 `SESSION_COOKIE`，`extension/manifest.json` 里的 `host_permissions` 和 `content_scripts`，`extension/offscreen.html` 里的框架 |
+| 登录页，以及如何识别账号 | `extension/switcher.js` 里的 `SIGN_IN_URL` 和 `VIEWER_ID` |
+| 需要重启的插件 | `extension/switcher.js` 里的 `MUSE_EXTENSION_ID` |
+| 额度 | `extension/usage.js`，以及 `extension/switcher.js` 里的 `USAGE_ACTION` |
+| 运行中任务的提醒 | `extension/muse-tasks.js` |
+
+切换失败后恢复原账号、加密（`extension/vault.js`）和弹窗基本不依赖 Muse。请先阅读对方网站的条款，并给你的版本取自己的名称、换自己的图标。
+
+用它做出了什么？欢迎在 [Show and tell](https://github.com/sherman-yang/account-switcher-for-muse/discussions/categories/show-and-tell) 里展示。
+
 ## 参与贡献
 
-欢迎提交 issue 和 pull request。提交 pull request 前请先运行测试，也不要在 issue 里附上 cookie 或其他登录数据。
+欢迎任何想法、问题和 pull request，第一次参与也没关系。[贡献指南](CONTRIBUTING.zh-CN.md)会告诉你怎样在几分钟内开始。小任务带有 [good first issue](https://github.com/sherman-yang/account-switcher-for-muse/labels/good%20first%20issue) 标签。
+
+- [提一个想法](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=idea.yml)
+- [报告问题](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=problem.yml)
+
+不要在 issue 里附上 cookie 或其他登录数据。
 
 ## 许可证
 

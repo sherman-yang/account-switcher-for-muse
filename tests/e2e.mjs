@@ -447,10 +447,11 @@ async function main() {
     await check('asks a new user to agree before it reads or saves anything', async () => {
       await idle();
       assert.equal(await shown('consent'), true);
-      for (const id of ['save', 'add']) assert.equal(await shown(id), false, id);
+      for (const id of ['save', 'add', 'feedback']) assert.equal(await shown(id), false, id);
       assert.deepEqual(await popup.eval('chrome.storage.local.get(null)'), {});
       await click('#agree');
       assert.equal(await shown('consent'), false);
+      assert.equal(await shown('feedback'), true);
       await refresh();
       assert.equal(await shown('consent'), false);
     });

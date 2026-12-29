@@ -4,6 +4,11 @@
 
 What is new for users in each version.
 
+## 2.3.0
+
+- At the bottom of the popup you can send an idea or a problem, rate the extension, and open the project on GitHub.
+- The summary in the store and in Chrome's list of extensions also mentions the usage limit.
+
 ## 2.2.0
 
 - The popup can warn you before a switch stops a task that Muse is doing in your own Chrome. It asks once whether you want that, and you can change it below the list.

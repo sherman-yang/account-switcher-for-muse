@@ -6,7 +6,14 @@
     "date": "2026-12-28"
   },
   "search": {
-    "en": ["muse account switcher", "switch muse account", "muse multiple accounts", "muse usage"],
-    "zh_CN": ["muse 切换账号", "muse 多账号"]
+    "en": ["muse account switcher", "switch muse account", "muse multiple accounts", "muse usage", "muse usage limit", "muse usage tracker"],
+    "zh_CN": ["muse 切换账号", "muse 多账号", "muse 额度"],
+    "zh_TW": ["muse 切換帳號", "muse 多個 帳號", "muse 額度"],
+    "ja": ["muse アカウント 切り替え", "muse 複数 アカウント", "muse 利用枠"],
+    "ko": ["muse 계정 전환", "muse 여러 계정", "muse 사용량"],
+    "es": ["cambiar cuenta muse", "muse varias cuentas", "muse límite de uso"],
+    "pt_BR": ["trocar conta muse", "muse várias contas", "muse limite de uso"],
+    "de": ["muse konto wechseln", "muse mehrere konten", "muse nutzungslimit"],
+    "fr": ["changer compte muse", "muse plusieurs comptes", "muse limite utilisation"]
   }
 }

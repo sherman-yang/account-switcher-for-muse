@@ -1,0 +1,30 @@
+name: Idea
+description: Something is missing or annoys you. One sentence is enough.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The warning before a task stops was a user's idea. What is yours? Any language is fine.
+  - type: textarea
+    id: moment
+    attributes:
+      label: When did you last need this?
+      placeholder: This morning I switched to my work account, and then I had to…
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: What should have happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: accounts
+    attributes:
+      label: How many Muse accounts do you switch between?
+      options:
+        - "1"
+        - "2"
+        - 3 to 5
+        - 6 or more
