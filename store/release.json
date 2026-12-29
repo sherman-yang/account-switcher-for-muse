@@ -1,9 +1,9 @@
 {
   "store_id": "dkbbjpmjhicnpilpefmabmigaamjpken",
   "published": {
-    "version": "2.1.0",
-    "commit": "2fee63a",
-    "date": "2026-12-28"
+    "version": "2.3.0",
+    "commit": "f34a3ed",
+    "date": "2026-12-29"
   },
   "search": {
     "en": ["muse account switcher", "switch muse account", "muse multiple accounts", "muse usage", "muse usage limit", "muse usage tracker"],
