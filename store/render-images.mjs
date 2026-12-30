@@ -36,11 +36,11 @@ const reply = {
   activeId: '0',
   accounts: names.map((name, i) => ({ id: String(i), name, identified: true, usage: usage[i] })),
 };
-window.chrome = { permissions: { contains: async () => true }, tabGroups: { query: async () => [{ title: '▶️ Muse\\u2060\\uFE09\\uFE0D\\uFE00\\uFE0A' }] }, runtime: { sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
+window.chrome = { permissions: { contains: async () => true }, tabGroups: { query: async () => [{ title: '▶️ Muse\\u2060\\uFE09\\uFE0D\\uFE00\\uFE0A' }] }, runtime: { getManifest: () => ({}), onMessage: { addListener() {} }, sendMessage: async ({ type }) => (type === 'usage' ? { ok: true, id: '0', usage: usage[0] } : reply) } };
 if (location.hash === '#task') addEventListener('load', () => setTimeout(() => document.querySelector('[data-id="1"] .account').click(), 100));`,
 );
 const popup = path.join(work, 'popup/popup.html');
-fs.writeFileSync(popup, fs.readFileSync(popup, 'utf8').replace('<script type="module"', `<style>body { font-family: ${FONT} }</style><script src="stub.js"></script><script type="module"`));
+fs.writeFileSync(popup, fs.readFileSync(popup, 'utf8').replace('<script type="module"', `<style>body { font-family: ${FONT} } #version { display: none }</style><script src="stub.js"></script><script type="module"`));
 
 const icon = fs.readFileSync(path.join(root, 'assets/icon.svg'), 'utf8');
 const light = { page: '#fbe6d8', text: '#3a2a22', muted: '#6b574b', scheme: 'light' };

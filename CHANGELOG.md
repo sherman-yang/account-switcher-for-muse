@@ -4,6 +4,14 @@
 
 What is new for users in each version.
 
+## 2.3.3
+
+- Signing in to one account no longer has to end the login of another. If you allow it, “Add another account” deletes Chrome's meta.com cookies right before the sign-in page opens. This needs access to meta.com. It is optional, and you are asked the first time you need it.
+- If muse.ai has ended the login of an account, a click on that account opens a clean sign-in page for it.
+- “Add another account” always opens a clean sign-in page. Until now, when the login of the account before had ended, some of its cookies stayed and were saved with the new account.
+- A bar in the row of the account shows how far a switch has come.
+- The version is shown at the top of the popup.
+
 ## 2.3.0
 
 - At the bottom of the popup you can send an idea or a problem, rate the extension, and open the project on GitHub.

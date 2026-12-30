@@ -9,7 +9,7 @@
     <header>
       <img src="icons/96.png" alt="" width="36" height="36" />
       <div>
-        <h1>Account Switcher</h1>
+        <h1>Account Switcher <span id="version"></span></h1>
         <p id="status" role="status">Loading…</p>
       </div>
     </header>
@@ -41,6 +41,18 @@
         <button id="keep-task" type="button">Cancel</button>
         <button id="stop-task" type="button">Switch anyway</button>
       </div>
+    </section>
+    <section id="meta-question" role="alertdialog" aria-labelledby="meta-title" aria-describedby="meta-text" hidden>
+      <h2 id="meta-title">Keep your other accounts signed in</h2>
+      <p id="meta-text">
+        Signing in to one account can end the login of another. To prevent that, this extension can delete Chrome’s
+        meta.com cookies right before you sign in. That also signs you out of websites on meta.com.
+      </p>
+      <div class="choices">
+        <button id="skip-meta" type="button">Continue without</button>
+        <button id="allow-meta" type="button">Allow</button>
+      </div>
+      <p class="small">Chrome will ask you to allow access to meta.com. The cookies are only deleted, never saved or sent.</p>
     </section>
     <div id="main">
       <section id="task-question" aria-labelledby="question-title" hidden>
@@ -76,6 +88,9 @@
       <button id="add" type="button" hidden>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg><span id="add-label">Add another account</span>
       </button>
+      <p id="meta-note" hidden>
+        Signing in can end the login of another account. <button id="prevent" type="button">Prevent this</button>
+      </p>
       <p id="note"></p>
       <section id="feedback" aria-labelledby="feedback-title" hidden>
         <h2 id="feedback-title">What should come next?</h2>

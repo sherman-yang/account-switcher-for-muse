@@ -73,7 +73,7 @@ Use only one of the two versions at a time. They don't share saved accounts, so 
 1. Click the extension icon, read which data is saved and click **Agree and continue**.
 2. Sign in to muse.ai in a normal tab or in the Muse side panel. If you use SessionShift, click "Reset to default" in that tab first.
 3. Click the extension icon, enter a name and click **Save account**.
-4. Click **Add another account**, sign in to the next account on the page that opens, and save it too.
+4. Click **Add another account** and answer the question about [your other accounts](#keep-your-other-accounts-signed-in). Then sign in to the next account on the page that opens, and save it too.
 
 ### Switch
 
@@ -101,6 +101,19 @@ If Muse is working in your own Chrome through its extension, switching stops tha
 You can change this at any time with **Ask before stopping a Muse task** below the list. If you turn it off, the permission is given back. None of this is shown when the Muse extension is off or not installed, because then no task can be interrupted.
 
 Tasks on Muse's remote computer are not stopped by a switch.
+
+### Keep your other accounts signed in
+
+Signing in to one muse.ai account can end the login of another one in the same Chrome. In our tests, this didn't happen when the cookies of meta.com were deleted right before the sign-in. The extension can do that for you. The popup asks once, when you first need it:
+
+| Choice | What happens |
+| --- | --- |
+| **Allow** | Chrome asks you to allow access to meta.com. From then on, its cookies are deleted right before this extension opens the sign-in page. That also signs you out of websites on meta.com |
+| **Continue without** | The sign-in page opens at once. You may have to sign in to another account again later |
+
+If you continued without it, **Prevent this** below the list asks you again. To take the access back, open the details of this extension in `chrome://extensions`.
+
+A normal switch never deletes these cookies. Neither does a sign-in that you start yourself, on the website or in the side panel, so use **Add another account** for that.
 
 ### See the usage
 
@@ -146,6 +159,10 @@ Yes. Each saved account shows how much is left, when the limit resets and when t
 
 Only if Muse is working in your own Chrome through its extension. You can be asked before that happens. A switch doesn't stop tasks on Muse's remote computer.
 
+### Why do I have to sign in to an account again?
+
+muse.ai has ended its saved login. That can happen when you sign in to another account in the same Chrome. Click the account and sign in on the page that opens. To avoid it, see [Keep your other accounts signed in](#keep-your-other-accounts-signed-in).
+
 ### Where are my logins saved?
 
 Only in Chrome on your computer, encrypted with AES-256. There is no server, and the developer never receives them. Don't use the extension on a shared computer, because the key is kept in the same Chrome profile.
@@ -173,9 +190,9 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 
 **Tasks of Muse.** The Muse extension keeps the tabs that it works in in a tab group. The title of that group starts with a sign for the state of the task (⏳ ▶️ ⏸️ while it isn't finished, ✅ ❌ ⏹️ afterwards) and ends with an invisible mark. If you chose **Ask me first**, the popup reads the titles of your tab groups when you click an account, and warns you if one of them shows an unfinished task. If Chrome doesn't give the titles, it warns you as well.
 
-**Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it.
+**Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it. The cookies of muse.ai are cleared first, and with your permission also those of meta.com. If they can't be deleted, the sign-in page isn't opened and the popup says so. The same page opens when you click an account whose login muse.ai has deleted.
 
-**Not touched:** the data of SessionShift (entries that start with `__ext_`), logins of other websites and other extensions. A muse.ai tab with its own SessionShift login keeps its account. It reloads the same page, or opens the home page if it shows the account that you switch away from.
+**Not touched:** the data of SessionShift (entries that start with `__ext_`), other extensions, and logins of other websites, except those of meta.com if you allowed that. A muse.ai tab with its own SessionShift login keeps its account. It reloads the same page, or opens the home page if it shows the account that you switch away from.
 
 ## Privacy and security
 
@@ -183,6 +200,7 @@ See also the [privacy policy](PRIVACY.md).
 
 - **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data. Until you agree to that, the new data is not read, and what you agreed to before continues: saved logins and page data are kept up to date.
 - **Tab groups:** their titles are read only if you chose **Ask me first**, only at the moment you switch, and are never saved.
+- **Cookies of meta.com:** they are looked up only if you allowed it, only to delete them right before a sign-in, and are never saved or sent.
 - **What is saved:** the names you enter, account IDs, muse.ai cookies, muse.ai page data, and the usage of each account with the time of the check.
 - **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
 - **Encryption:** everything is encrypted with AES-256-GCM. The key is made on your computer, and code can't export it. It is kept in the IndexedDB of the extension, in the same Chrome profile, so a person or program that can copy your whole profile may still be able to use the saved logins. Don't use this extension on a shared computer.
@@ -198,6 +216,7 @@ See also the [privacy policy](PRIVACY.md).
 | `offscreen` | Ask for the usage in a hidden page, and swap the page data there when no muse.ai tab is open |
 | `storage`, `unlimitedStorage` | Save the accounts on your computer |
 | `tabGroups` (optional) | Notice a task that Muse is doing in your Chrome. Chrome asks you only if you choose **Ask me first** |
+| `*://*.meta.com/*` (optional) | Delete the cookies of meta.com right before a sign-in. Chrome asks you only if you choose **Allow** |
 
 ## Limitations
 
@@ -208,6 +227,7 @@ See also the [privacy policy](PRIVACY.md).
   - The sign-in page skips suggested accounts because of its `aymh_complete` parameter. If that stops working, the list appears again, and signing in still works.
   - A running task is noticed by the title of Muse's tab group. If that changes, there is no warning. A task that has only just started and has no tab yet isn't noticed either.
 - When a saved login has ended on the server, sign in again. The saved login is then updated.
+- How a sign-in ends the login of another account is not documented. Deleting the cookies of meta.com prevented it in our tests, but Meta can change that at any time.
 - Chrome can't unload a muse.ai tab that is in front in another window. It is reloaded instead, which can make the sign-in page expire. Close it before you sign in.
 - If you sign out and sign in to another account on muse.ai itself, its page data is swapped at the next load of a muse.ai tab. If you do that in the side panel without a muse.ai tab, it is swapped at the next switch. Until then both accounts share the page data of the old one, and it stays with the old one. **Add another account** avoids this.
 - A muse.ai tab that Chrome has unloaded keeps its address. If that is a space of another account, it shows "Space isn’t available yet" when you open it.
@@ -282,6 +302,7 @@ Fork it and change what you like. The MIT license allows that, also for your own
 | The extension that is restarted | `MUSE_EXTENSION_ID` in `extension/switcher.js` |
 | Usage | `extension/usage.js`, and `USAGE_ACTION` in `extension/switcher.js` |
 | Notice of running tasks | `extension/muse-tasks.js` |
+| Cookies that are deleted before a sign-in | `extension/meta-login.js` |
 
 Putting the old account back after a failed switch, the encryption (`extension/vault.js`) and the popup mostly don't depend on Muse. Read the terms of the other website first, and give your version its own name and icon.
 

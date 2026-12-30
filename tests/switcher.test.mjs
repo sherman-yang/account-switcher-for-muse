@@ -29,6 +29,8 @@ const login = (user) => [
 function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } } = {}) {
   const chrome = {
     jar: structuredClone(cookies),
+    metaJar: [], // the cookies of meta.com
+    metaAllowed: true,
     store: { consent: 2 },
     museLog: [],
     reloads: 0,
@@ -40,8 +42,10 @@ function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } }
   };
   const same = (a, name, url) => a.name === name && new URL(url).hostname === a.domain.replace(/^\./, '');
   chrome.cookies = {
-    getAll: async () => structuredClone(chrome.jar),
+    getAll: async ({ domain }) => structuredClone(domain === 'meta.com' ? chrome.metaJar : chrome.jar),
     remove: async ({ name, url }) => {
+      if (chrome.failRemove?.(url)) throw new Error('refused');
+      chrome.metaJar = chrome.metaJar.filter((item) => !same(item, name, url));
       chrome.jar = chrome.jar.filter((item) => !same(item, name, url));
     },
     set: async (details) => {
@@ -88,6 +92,7 @@ function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } }
     },
     closeDocument: async () => void chrome.hidden.push('close'),
   };
+  chrome.permissions = { contains: async () => chrome.metaAllowed };
   chrome.windows = { update: async (id) => void (chrome.focused = id) };
   chrome.scripting = { executeScript: async () => [{ result: undefined }] };
   chrome.action = {
@@ -100,6 +105,10 @@ function fakeChrome({ cookies = [], muse = { enabled: true, mayDisable: true } }
 // The website: names the account of the session in the jar, `session-A2` being A.
 const website = (chrome) => async () => {
   const user = /^session-([A-Z])/.exec(valueOf(chrome, 'hatch_sess') ?? '')?.[1];
+  if (chrome.dropped?.includes(valueOf(chrome, 'hatch_sess'))) {
+    chrome.jar = chrome.jar.filter(({ name }) => name !== 'hatch_sess');
+    return { ok: true, text: async () => '<html>' };
+  }
   const data = user && !chrome.offline && !chrome.ended?.includes(valueOf(chrome, 'hatch_sess')) ? `{\\"viewerId\\":\\"${user.charCodeAt(0)}\\"}` : '';
   return { ok: !chrome.offline, text: async () => `<html>${data}` };
 };
@@ -108,9 +117,9 @@ const valueOf = (chrome, name) => chrome.jar.find((item) => item.name === name)?
 const idOf = (chrome, name) => chrome.store.accounts.find((account) => account.name === name).id;
 
 // Two saved accounts, signed in to B.
-async function twoAccounts({ pageTimeoutMs = 20, ...options } = {}) {
+async function twoAccounts({ pageTimeoutMs = 20, onStep, ...options } = {}) {
   const chrome = fakeChrome({ cookies: login('A'), ...options });
-  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, pageTimeoutMs, fetchPage: website(chrome) });
+  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, pageTimeoutMs, onStep, fetchPage: website(chrome) });
   assert.equal((await switcher.handle({ type: 'save', name: 'A' })).ok, true);
   assert.equal((await switcher.handle({ type: 'addAnother' })).ok, true);
   assert.deepEqual(chrome.jar, []);
@@ -737,6 +746,45 @@ test('a login that the side panel renews at the last moment is not lost', async 
   assert.equal(sessionIn(accountOf(chrome, 'B').cookies), 'session-B2');
 });
 
+test('tells how far a switch has come', async () => {
+  const steps = [];
+  const { chrome, switcher } = await twoAccounts({ onStep: (step) => steps.push(step) });
+  steps.length = 0;
+  await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  assert.deepEqual(steps, ['swapping', 'showing']);
+});
+
+test('switches away from a login that has ended for good', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  chrome.ended = ['session-B'];
+  assert.deepEqual(await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') }), { ok: true });
+  assert.equal(valueOf(chrome, 'hatch_sess'), 'session-A');
+});
+
+test('adds an account without the cookies of one whose login has ended', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  const saved = structuredClone(accountOf(chrome, 'A').cookies);
+  // The website removes a login that has ended, and leaves the other cookies.
+  chrome.jar = chrome.jar.filter(({ name }) => name !== 'hatch_sess');
+  assert.equal(valueOf(chrome, 'prefs'), 'prefs-A');
+  assert.deepEqual(await switcher.handle({ type: 'addAnother' }), { ok: true });
+  assert.deepEqual(chrome.jar, []);
+  assert.deepEqual(accountOf(chrome, 'A').cookies, saved);
+});
+
+test('“Add another account” keeps a sign-in that has only just finished', async () => {
+  const { chrome, switcher } = await twoPages();
+  chrome.jar = chrome.jar.filter(({ name }) => name !== 'hatch_sess');
+  const { executeScript } = chrome.scripting;
+  chrome.scripting.executeScript = async (details) => {
+    if (details.func.name === 'stopLoading') chrome.jar = login('C');
+    return executeScript(details);
+  };
+  assert.match((await switcher.handle({ type: 'addAnother' })).error, /just changed/);
+  assert.equal(valueOf(chrome, 'hatch_sess'), 'session-C');
+});
+
 test('another cookie that changes meanwhile does not stop a switch', async () => {
   const { chrome, switcher } = await twoAccounts();
   const { set } = chrome.cookies;
@@ -788,6 +836,137 @@ test('a login after “Add another account” is not taken for one that a switch
   await signIn(login('C'));
   assert.equal(accountOf(chrome, 'A').viewerId, null);
   assert.equal((await switcher.handle({ type: 'state' })).activeId, null);
+});
+
+// ---- the Meta login ----
+
+const metaCookies = () => [
+  cookie('login', 'of A', { domain: '.meta.com', hostOnly: false }),
+  cookie('auth', 'of A', { domain: 'auth.meta.com' }),
+  cookie('plain', '1', { domain: 'www.meta.com', secure: false }),
+];
+
+// Two saved accounts, signed in to B, and a Meta login in Chrome. Notes what is left
+// of the cookies when a sign-in page opens.
+async function withMetaLogin(options) {
+  const { chrome, switcher } = await twoAccounts(options);
+  chrome.metaJar = metaCookies();
+  chrome.signIns = [];
+  chrome.tabs.create = async ({ url, active }) =>
+    void chrome.signIns.push({ url, active, cookies: chrome.jar.length, meta: chrome.metaJar.length });
+  return { chrome, switcher };
+}
+const CLEAN = { url: 'https://muse.ai/?aymh_complete=1', active: true, cookies: 0, meta: 0 };
+
+test('deletes the Meta login before another account signs in', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  assert.deepEqual(await switcher.handle({ type: 'addAnother' }), { ok: true });
+  assert.deepEqual(chrome.signIns, [CLEAN]);
+  // Also when the account before is signed out already.
+  chrome.metaJar = metaCookies();
+  chrome.jar = login('B').slice(1);
+  assert.deepEqual(await switcher.handle({ type: 'addAnother' }), { ok: true });
+  assert.deepEqual(chrome.signIns, [CLEAN, CLEAN]);
+  assert.ok(!JSON.stringify(chrome.store).includes('of A'));
+});
+
+test('leaves the Meta login alone without access, before the first account and in a switch', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  await switcher.handle({ type: 'state' });
+  assert.equal(chrome.metaJar.length, 3);
+  chrome.metaAllowed = false;
+  assert.deepEqual(await switcher.handle({ type: 'addAnother' }), { ok: true });
+  assert.deepEqual(chrome.signIns, [{ ...CLEAN, meta: 3 }]);
+
+  const first = fakeChrome();
+  first.metaJar = metaCookies();
+  const newUser = createSwitcher(first, { vault: plainVault(first), settleMs: 0, signOutMs: 0, fetchPage: website(first) });
+  assert.deepEqual(await newUser.handle({ type: 'addAnother' }), { ok: true });
+  assert.equal(first.metaJar.length, 3);
+});
+
+test('does not open the sign-in page when the Meta login can not be deleted', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  chrome.failRemove = (url) => url.includes('auth.meta.com');
+  assert.match((await switcher.handle({ type: 'addAnother' })).error, /meta\.com couldn’t be deleted/);
+  assert.deepEqual(chrome.signIns, []);
+  assert.deepEqual(chrome.museLog, [false, true]);
+  assert.equal(chrome.store.pending, null);
+  chrome.failRemove = null;
+  assert.deepEqual(await switcher.handle({ type: 'addAnother' }), { ok: true });
+  assert.deepEqual(chrome.signIns, [CLEAN]);
+});
+
+test('opens a clean sign-in page when muse.ai has deleted the login of the account', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  const saved = structuredClone(accountOf(chrome, 'A').cookies);
+  chrome.dropped = ['session-A'];
+  assert.deepEqual(await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') }), { ok: true, ended: true, askForMeta: false });
+  assert.deepEqual(chrome.signIns, [CLEAN]);
+  assert.deepEqual(accountOf(chrome, 'A').cookies, saved);
+  assert.deepEqual(chrome.museLog, [false, true]);
+  // The new login belongs to the same account.
+  chrome.jar = login('A2');
+  await switcher.onCookieChanged({ cookie: chrome.jar[0], removed: false, cause: 'explicit' });
+  assert.equal(sessionIn(accountOf(chrome, 'A').cookies), 'session-A2');
+  assert.equal(chrome.store.activeId, idOf(chrome, 'A'));
+});
+
+test('asks for access once when the login of an account has ended, and keeps the popup open for that', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  chrome.metaAllowed = false;
+  chrome.dropped = ['session-A'];
+  const toA = () => switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  assert.equal((await switcher.handle({ type: 'state' })).metaAsked, false);
+  assert.deepEqual(await toA(), { ok: true, ended: true, askForMeta: true });
+  // The page is there if the popup is closed now, but not in front of it.
+  assert.deepEqual(chrome.signIns, [{ ...CLEAN, active: false, meta: 3 }]);
+  await switcher.handle({ type: 'metaAsked' });
+  assert.equal((await switcher.handle({ type: 'state' })).metaAsked, true);
+  await switcher.handle({ type: 'switch', id: idOf(chrome, 'B') });
+  assert.deepEqual(await toA(), { ok: true, ended: true, askForMeta: false });
+  assert.deepEqual(chrome.signIns.at(-1), { ...CLEAN, meta: 3 });
+});
+
+test('a sign-in that failed while the popup was asking is still explained', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  await switcher.handle({ type: 'metaAsked', signIn: true });
+  chrome.failRemove = (url) => url.includes('meta.com');
+  await switcher.handle({ type: 'metaAllowed' });
+  assert.deepEqual(await switcher.handle({ type: 'addAnother', afterAsking: true }), { ok: true });
+  assert.match((await switcher.handle({ type: 'state' })).lastError, /meta\.com couldn’t be deleted/);
+});
+
+test('keeps the login when only the account ID is missing on the website', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  chrome.ended = ['session-A'];
+  assert.deepEqual(await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') }), { ok: true, ended: true, askForMeta: false });
+  assert.equal(valueOf(chrome, 'hatch_sess'), 'session-A');
+  assert.deepEqual(chrome.signIns, []);
+  assert.equal(chrome.metaJar.length, 3);
+});
+
+test('opens the sign-in page once after Chrome has allowed access, with or without the popup', async () => {
+  const { chrome, switcher } = await withMetaLogin();
+  const allow = () => switcher.handle({ type: 'metaAllowed' });
+  const popup = () => switcher.handle({ type: 'addAnother', afterAsking: true });
+  assert.deepEqual(await allow(), { ok: true });
+  assert.deepEqual(chrome.signIns, []);
+  for (const order of [[allow, popup], [popup, allow], [allow], [popup]]) {
+    chrome.signIns.length = 0;
+    await switcher.handle({ type: 'metaAsked', signIn: true });
+    for (const answer of await Promise.all(order.map((answered) => answered()))) assert.deepEqual(answer, { ok: true });
+    assert.deepEqual(chrome.signIns, [CLEAN]);
+    chrome.metaJar = metaCookies();
+  }
+  // Allowed without a sign-in, or much later.
+  chrome.signIns.length = 0;
+  await switcher.handle({ type: 'metaAsked' });
+  await allow();
+  chrome.store.signInDue = Date.now() - 1;
+  await allow();
+  assert.deepEqual(chrome.signIns, []);
 });
 
 test('the popup does not wait for the cookie events of a switch', async () => {

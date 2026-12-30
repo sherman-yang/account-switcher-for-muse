@@ -3,7 +3,7 @@
   "default_locale": "en",
   "homepage_url": "https://github.com/sherman-yang/account-switcher-for-muse",
   "name": "Account Switcher for Muse",
-  "version": "2.3.0",
+  "version": "2.3.3",
   "description": "__MSG_description__",
   "icons": {
     "16": "icons/16.png",
@@ -26,6 +26,9 @@
   ],
   "host_permissions": [
     "*://*.muse.ai/*"
+  ],
+  "optional_host_permissions": [
+    "*://*.meta.com/*"
   ],
   "background": {
     "service_worker": "background.js",

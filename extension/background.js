@@ -1,7 +1,9 @@
 import { createSwitcher } from './switcher.js';
 
-const switcher = createSwitcher(chrome);
 const logError = (error) => console.error('[account-switcher]', error);
+// For the progress in the popup. Fails when the popup is closed by now.
+const onStep = (step) => void chrome.runtime.sendMessage({ type: 'step', step }).catch(() => {});
+const switcher = createSwitcher(chrome, { onStep });
 const POPUP_URL = chrome.runtime.getURL('popup.html');
 
 // Saved logins are for this worker and the popup, never for code inside a web page.
@@ -28,6 +30,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'switch' && answer.ok) switcher.handle({ type: 'usage' });
   });
   return true;
+});
+
+// Chrome's question about meta.com can close the popup, so the sign-in goes on from here.
+chrome.permissions.onAdded.addListener(({ origins }) => {
+  if (origins?.length > 0) switcher.handle({ type: 'metaAllowed' });
 });
 
 // Encrypts what an older version has saved, then finishes or undoes a switch that

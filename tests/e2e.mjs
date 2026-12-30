@@ -46,8 +46,10 @@ const extensionId = (dir) =>
 
 const sessions = new Map();
 const visits = { signIn: 0, suggestions: 0 };
+let signInCookies = null; // what the last sign-in page was asked for with
 const website = {
   renewOnLoad: false,
+  removesEnded: false, // whether a page removes a login that has ended, and only that
   signsInAgain: null,
   // The function that tells the usage, and who has asked for it.
   action: `40${'a1'.repeat(20)}`,
@@ -103,7 +105,8 @@ function startServer() {
     }
     if (url.pathname === '/renew') {
       sessions.delete(token);
-      return send(200, {}, { 'set-cookie': ['hatch_sess=; Path=/; Secure; HttpOnly; Max-Age=0', issue(user)] });
+      const renewed = { 'set-cookie': ['hatch_sess=; Path=/; Secure; HttpOnly; Max-Age=0', issue(user)] };
+      return send(200, {}, renewed);
     }
     if (url.pathname === '/logout') {
       sessions.delete(token);
@@ -120,6 +123,7 @@ function startServer() {
     if (!user && req.headers['sec-fetch-dest'] === 'document') {
       visits.signIn += 1;
       if (!url.searchParams.has('aymh_complete')) visits.suggestions += 1;
+      signInCookies = req.headers.cookie ?? '';
     }
     // The real page embeds its data as escaped JSON.
     const renew = website.renewOnLoad ? `<script>fetch('/renew')</script>` : '';
@@ -128,7 +132,8 @@ function startServer() {
     const hello = user && withMuse && url.pathname === '/'
       ? `<script>setTimeout(() => { self.link = chrome.runtime.connect('${museId}'); link.postMessage({ type: 'link.hello', user: '${user}' }); }, 400)</script>`
       : '';
-    return send(200, `<!doctype html><title>muse</title><script src="/_next/static/chunks/usage.js"></script><p>muse${data}${hello}`, { 'content-type': 'text/html' });
+    const ended = !user && token && website.removesEnded ? { 'set-cookie': 'hatch_sess=; Path=/; Secure; HttpOnly; Max-Age=0' } : {};
+    return send(200, `<!doctype html><title>muse</title><script src="/_next/static/chunks/usage.js"></script><p>muse${data}${hello}`, { 'content-type': 'text/html', ...ended });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -432,6 +437,38 @@ async function main() {
         .sort((a, b) => a.name.localeCompare(b.name));
 
     const shown = (id) => popup.eval(`document.getElementById('${id}').checkVisibility()`);
+    // A click that counts as one of the user, which Chrome wants for permissions.
+    const press = async (selector) => {
+      await popup.call('Runtime.evaluate', { userGesture: true, expression: `document.querySelector('${selector}').click()` });
+      await sleep(300);
+    };
+
+    // The cookies of other websites, as Chrome holds them.
+    const META = `{ origins: ['*://*.meta.com/*'] }`;
+    const others = async () =>
+      [...new Set((await call('Storage.getCookies')).cookies.filter(({ domain }) => !/(^|\.)muse\.ai$/.test(domain)).map(({ name }) => name))].sort();
+    const signInToMeta = async () => {
+      const cookie = (name, domain, extra) => ({ name, value: 'x', domain, path: '/', secure: true, expires: Date.now() / 1000 + 86400, ...extra });
+      await call('Storage.setCookies', {
+        cookies: [
+          cookie('meta_all', '.meta.com'),
+          cookie('meta_auth', 'auth.meta.com', { httpOnly: true }),
+          cookie('meta_plain', 'www.meta.com', { secure: false }),
+          cookie('meta_split', 'auth.meta.com', { sameSite: 'None', partitionKey: { topLevelSite: 'https://facebook.com', hasCrossSiteAncestor: true } }),
+          cookie('other_1', '.facebook.com'),
+          cookie('other_2', '.notmeta.com'),
+        ],
+      });
+    };
+    const WITH_META = ['meta_all', 'meta_auth', 'meta_plain', 'meta_split', 'other_1', 'other_2'];
+    const WITHOUT_META = ['other_1', 'other_2'];
+    // Nobody can answer Chrome's question about the access to meta.com here. After this,
+    // Chrome counts it as allowed before and removed by the extension, and then doesn't ask.
+    const settings = await open('chrome://extensions/');
+    await settings.eval(`chrome.developerPrivate.addHostPermission('${extensionId(switcherDir)}', '*://*.meta.com/*')`);
+    await call('Target.closeTarget', { targetId: settings.targetId });
+    await popup.eval(`chrome.permissions.remove(${META})`);
+    assert.equal(await popup.eval(`chrome.permissions.contains(${META})`), false);
 
     if (panelOnly) {
       await click('#agree');
@@ -439,6 +476,7 @@ async function main() {
       await web.eval(`localStorage.setItem('draft', 'from A')`);
       await save('A');
       await click('#add');
+      await click('#skip-meta');
       await visit('/login?user=B');
       await save('B');
       await web.eval(`localStorage.setItem('draft', 'from B')`);
@@ -490,8 +528,20 @@ async function main() {
       assert.equal(await inPage(`() => chrome.runtime.sendMessage({ type: 'state' }).then((reply) => (reply ? 'answered' : 'ignored'), () => 'ignored')`), 'ignored');
     });
 
-    await check('signs out locally and saves account B', async () => {
+    await check('asks once for access to meta.com, signs out locally and saves account B', async () => {
+      await signInToMeta();
+      assert.deepEqual(await others(), WITH_META);
+      assert.equal(await shown('meta-note'), false);
       await click('#add');
+      assert.equal(await shown('meta-question'), true);
+      assert.equal(await shown('main'), false);
+      assert.equal(await popup.eval('document.activeElement.id'), 'allow-meta');
+      assert.equal(await webUser(), 'A');
+      await click('#skip-meta');
+      assert.equal(await shown('meta-question'), false);
+      assert.equal(await shown('meta-note'), true);
+      assert.match(await text('status'), /^Sign in on muse\.ai/);
+      assert.deepEqual(await others(), WITH_META);
       assert.equal(await webUser(), null);
       assert.equal(await museUser(), null);
       assert.equal(await web.eval(`localStorage.getItem('draft')`), null);
@@ -692,10 +742,6 @@ async function main() {
     });
 
     // A click that counts as one of the user, which Chrome wants for a permission.
-    const press = async (selector) => {
-      await popup.call('Runtime.evaluate', { userGesture: true, expression: `document.querySelector('${selector}').click()` });
-      await sleep(300);
-    };
     if (withMuse) await check('asks once whether to warn before a task of Muse is stopped', async () => {
       await refresh();
       assert.equal(await shown('task-question'), true);
@@ -828,6 +874,114 @@ async function main() {
       }
       website.renewOnLoad = false;
       await sleep(1500);
+    });
+
+    await check('shows the progress of a switch', async () => {
+      await refresh();
+      await popup.eval(`[...document.querySelectorAll('.account')].find((button) => button.textContent === 'B').click()`);
+      assert.equal(await popup.eval(`document.querySelector('.switching .usage')?.textContent`), 'Switching…');
+      await until(async () => /^Switched to B/.test(await text('status')), 'the switch');
+      assert.equal(await popup.eval(`document.querySelectorAll('.switching').length`), 0);
+      assert.equal(await webUser(), 'B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+    });
+
+    await check('adds an account without any cookie of one whose login has ended', async () => {
+      await choose('B');
+      await visit('/logout');
+      await sleep(1800);
+      assert.ok((await jar()).length > 0);
+      signInCookies = null;
+      await click('#add');
+      await until(() => signInCookies !== null, 'the sign-in page');
+      assert.equal(signInCookies, '');
+      assert.deepEqual(await jar(), []);
+      await visit('/login?user=B');
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+    });
+
+    const endLogin = (name) => {
+      for (const [value, user] of sessions) if (user === name) sessions.delete(value);
+      website.removesEnded = true;
+      Object.assign(visits, { signIn: 0, suggestions: 0 });
+      signInCookies = null;
+    };
+    // Signs in to B on the page that is open, and goes back to A.
+    const signInToB = async () => {
+      website.removesEnded = false;
+      await visit('/login?user=B');
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as B');
+      await choose('A');
+      assert.equal(await webUser(), 'A');
+    };
+
+    await check('deletes the Meta login before a sign-in, and only then', async () => {
+      await refresh();
+      await signInToMeta();
+      assert.equal(await shown('meta-note'), true);
+      await press('#prevent');
+      assert.equal(await shown('meta-question'), true);
+      await press('#allow-meta');
+      await idle();
+      assert.equal(await popup.eval(`chrome.permissions.contains(${META})`), true);
+      assert.equal(await shown('meta-note'), false);
+      assert.equal(await webUser(), 'A');
+      await choose('B');
+      await choose('A');
+      assert.deepEqual(await others(), WITH_META);
+      await click('#add');
+      assert.equal(await shown('meta-question'), false);
+      assert.deepEqual(await others(), WITHOUT_META);
+      await signInToB();
+    });
+
+    await check('opens a clean sign-in page for an account whose login has ended', async () => {
+      await signInToMeta();
+      endLogin('B');
+      await choose('B');
+      assert.match(await text('status'), /The saved login for B had ended/);
+      await until(() => signInCookies !== null, 'the sign-in page');
+      assert.equal(signInCookies, '');
+      assert.deepEqual(visits, { signIn: 1, suggestions: 0 });
+      assert.deepEqual(await others(), WITHOUT_META);
+      await signInToB();
+    });
+
+    await check('asks for access when the login of an account has ended', async () => {
+      const forget = () => popup.eval(`chrome.permissions.remove(${META}).then(() => ${openVault}).then((vault) => vault.set({ metaAsked: false }))`);
+      await forget();
+      await signInToMeta();
+      endLogin('B');
+      await choose('B');
+      assert.equal(await shown('meta-question'), true);
+      assert.deepEqual(await others(), WITH_META);
+      await press('#allow-meta');
+      await idle();
+      assert.equal(await text('status'), 'Sign in to B on muse.ai.');
+      assert.deepEqual(await others(), WITHOUT_META);
+      assert.equal(visits.suggestions, 0);
+      await signInToB();
+
+      // Chrome's question has closed the popup, so nobody but the worker can go on.
+      await forget();
+      await signInToMeta();
+      Object.assign(visits, { signIn: 0, suggestions: 0 });
+      await popup.eval(`chrome.runtime.sendMessage({ type: 'metaAsked', signIn: true })`);
+      await popup.call('Runtime.evaluate', { userGesture: true, expression: `void chrome.permissions.request(${META})` });
+      await until(() => visits.signIn > 0, 'the sign-in page');
+      assert.deepEqual(await others(), WITHOUT_META);
+      await sleep(500);
+      assert.deepEqual(visits, { signIn: 1, suggestions: 0 });
+      await signInToB();
+    });
+
+    await check('the popup shows the version', async () => {
+      assert.equal(await text('version'), `v${await popup.eval('chrome.runtime.getManifest().version')}`);
     });
 
     await check('switches on after a saved login had ended and the website signed in again', async () => {

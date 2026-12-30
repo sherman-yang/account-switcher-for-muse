@@ -4,6 +4,7 @@
 // Every operation runs through one queue, so a cookie event or a second click
 // can never interleave with a switch.
 
+import { META_ACCESS, META_HOST } from './meta-login.js';
 import { createVault, VaultError } from './vault.js';
 import './page-storage.js';
 import './usage.js';
@@ -52,6 +53,8 @@ const EMPTY_STATE = {
   askFirst: null, // whether to warn before a switch stops a task of Muse, or null if not chosen yet
   activeId: null, // the saved account that Chrome is signed in to, if known
   expected: null, // { id, until }: the account just switched to, if its saved login had ended
+  metaAsked: false, // whether the user was asked for access to meta.com, see meta-login.js
+  signInDue: 0, // until when the sign-in page opens once Chrome has allowed that access
   pageStorageOwner: null, // the account that muse.ai's localStorage belongs to
   removedViewerId: null, // the viewerId of that account, if it was removed from the list
   pageStorageDue: false, // localStorage still has to be swapped to activeId
@@ -124,6 +127,7 @@ export function createSwitcher(
     signOutMs = 1000,
     pageTimeoutMs = PAGE_TIMEOUT_MS,
     fetchPage = (url, options) => fetch(url, options),
+    onStep = () => {}, // told how far a switch has come: 'swapping' or 'showing'
   } = {},
 ) {
   let queue = Promise.resolve();
@@ -348,16 +352,20 @@ export function createSwitcher(
 
   // Opens the sign-in page in one tab only. Every sign-in page that loads takes
   // over the sign-in cookies, and the ones before it report an expired session.
-  async function openSignIn() {
+  // Bringing the tab to the front can close the popup.
+  async function openSignIn(inFront) {
     const tabs = await liveTabs();
     const main = tabs.find(isMainPage);
+    const create = () => api.tabs.create({ url: SIGN_IN_URL, active: inFront });
     if (!main) {
-      await api.tabs.create({ url: SIGN_IN_URL });
+      await create();
       return;
     }
     await runInTab(main.id, forgetSuggestions, [SUGGESTIONS_KEY]);
-    await api.tabs.update(main.id, { active: true }).catch(() => {});
-    await api.windows.update(main.windowId, { focused: true }).catch(() => {});
+    if (inFront) {
+      await api.tabs.update(main.id, { active: true }).catch(() => {});
+      await api.windows.update(main.windowId, { focused: true }).catch(() => {});
+    }
     for (const tab of tabs) {
       if (tab.id === main.id) continue;
       const unloaded = await api.tabs.discard(tab.id).catch(() => undefined);
@@ -365,7 +373,22 @@ export function createSwitcher(
       if (!unloaded) await api.tabs.reload(tab.id).catch(() => {});
     }
     // The tab may have been closed in the meantime.
-    await api.tabs.update(main.id, { url: SIGN_IN_URL }).catch(() => api.tabs.create({ url: SIGN_IN_URL }));
+    await api.tabs.update(main.id, { url: SIGN_IN_URL }).catch(create);
+  }
+
+  // Opens the sign-in page after the Meta login in Chrome was deleted, see meta-login.js.
+  // With no account saved yet, there is no login that could end.
+  async function openCleanSignIn(inFront = true) {
+    try {
+      if ((await load()).accounts.length > 0 && (await api.permissions.contains(META_ACCESS))) {
+        for (const cookie of await api.cookies.getAll({ domain: META_HOST, partitionKey: {} })) await removeCookie(cookie);
+      }
+    } catch (error) {
+      console.error('[account-switcher] could not delete the cookies of meta.com', error);
+      await reloadPages();
+      throw new SwitchError('The cookies of meta.com couldn’t be deleted, so the sign-in page wasn’t opened. Try again.');
+    }
+    await openSignIn(inFront);
   }
 
   // Gives each account its own muse.ai page data. Needs an open muse.ai page,
@@ -602,6 +625,7 @@ export function createSwitcher(
     }
 
     let refresh = reloadPages;
+    onStep('swapping');
     await stopPages();
     try {
       // Checked again, because a sign-in may have finished until the pages stopped.
@@ -619,6 +643,7 @@ export function createSwitcher(
       await patch({ accounts: state.accounts, pending });
 
       let login;
+      let mustSignIn = false;
       try {
         if (restartMuse) await api.management.setEnabled(museId, false);
         // The side panel could still renew the login until now.
@@ -629,6 +654,10 @@ export function createSwitcher(
         }
         const next = state.accounts.find((account) => account.id === nextId);
         login = await putLogin(state, next, leaving, pending);
+        // The website itself has deleted the login, so it has ended for certain. The next
+        // sign-in must not start with the cookies that it leaves.
+        mustSignIn = Boolean(next) && login.ended && !isSignedIn(login.cookies);
+        if (mustSignIn) await replaceCookies([]);
         await patch({
           accounts: state.accounts,
           activeId: nextId,
@@ -642,10 +671,14 @@ export function createSwitcher(
         throw new SwitchError(`${reason} ${await undo(pending)}`);
       }
 
-      refresh = () => showPages(leavingId);
+      onStep('showing');
+      // The popup has to stay open while it still has to ask for access to meta.com.
+      const askForMeta =
+        mustSignIn && !(await load()).metaAsked && !(await api.permissions.contains(META_ACCESS).catch(() => false));
+      refresh = () => (mustSignIn ? openCleanSignIn(!askForMeta) : showPages(leavingId));
       await finishPageStorage(restartMuse && nextId);
       await finish({ restartMuse });
-      return login.ended ? { ended: true } : {};
+      return login.ended ? { ended: true, askForMeta } : {};
     } finally {
       await refresh();
     }
@@ -702,6 +735,7 @@ export function createSwitcher(
         })),
         sortByReset: state.sortByReset,
         askFirst: state.askFirst,
+        metaAsked: state.metaAsked,
         activeId: current?.id ?? null,
         signedIn,
         muse: muse ? (muse.enabled ? 'enabled' : 'disabled') : 'missing',
@@ -748,20 +782,45 @@ export function createSwitcher(
 
     // Clears the login in this browser only. Signing out on the website would
     // end the saved session on the server.
-    async addAnother() {
+    async addAnother({ afterAsking = false } = {}) {
       const state = await load();
+      if (afterAsking && !state.signInDue) return {}; // `metaAllowed` was faster
+      if (state.signInDue) await patch({ signInDue: 0 });
       const { signedIn } = await requireSavedLogin(state);
       if (signedIn) {
-        await swapLogin(null, openSignIn);
+        await swapLogin(null, () => openCleanSignIn());
         return {};
       }
-      // Already signed out. The next login is not one that a switch waits for, and
-      // the page data of the account before is put away.
+      // Already signed out, but the website leaves the other cookies of a login that has
+      // ended. The next account must not be saved with them.
+      try {
+        await stopPages();
+        if (isSignedIn(await readCookies())) {
+          throw new SwitchError('The login on muse.ai just changed. Nothing was changed here. Try again.');
+        }
+        await replaceCookies([]);
+      } catch (error) {
+        await reloadPages();
+        throw error;
+      }
+      // The next login is not one that a switch waits for, and the page data of the
+      // account before is put away.
       const pageStorageDue = state.pageStorageDue || Boolean(state.pageStorageOwner);
       await patch({ activeId: null, expected: null, pageStorageDue });
       await syncPageStorage(await liveTabs());
-      await openSignIn();
+      await openCleanSignIn();
       return {};
+    },
+
+    // The popup does the asking. `signIn` tells whether the sign-in page has to open when
+    // Chrome allows the access.
+    async metaAsked({ signIn = false }) {
+      await patch({ metaAsked: true, signInDue: signIn ? Date.now() + EXPECT_LOGIN_MS : 0 });
+      return {};
+    },
+
+    async metaAllowed() {
+      return Date.now() < (await load()).signInDue ? actions.addAnother() : {};
     },
 
     async save({ name, overwrite = false }) {
@@ -856,7 +915,9 @@ export function createSwitcher(
           // It is not something that the user asked for, so it leaves the last error alone.
           if (message.type === 'usage') return { ok: true, ...(await action(message, reading.signal)) };
           // Settings can follow a switch that failed, and must not hide why it did.
-          if (!['reorder', 'sortByReset', 'askFirst'].includes(message.type)) await report(null);
+          // Neither must a sign-in that has already been opened, see addAnother.
+          const keepsError = ['reorder', 'sortByReset', 'askFirst'].includes(message.type) || message.afterAsking;
+          if (!keepsError) await report(null);
           return { ok: true, ...(await action(message)) };
         } catch (error) {
           const expected = error instanceof SwitchError || error instanceof VaultError;

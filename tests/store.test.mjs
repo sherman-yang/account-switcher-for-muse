@@ -61,7 +61,8 @@ test('images have the required sizes', () => {
 
 test('every permission is justified, and none that is not requested', () => {
   const rows = [...listing.matchAll(/^\| (?:Host permission )?`([^`]+)` \| (.+) \|$/gm)].map((match) => match[1]);
-  assert.deepEqual(rows.sort(), [...manifest.permissions, ...manifest.optional_permissions, ...manifest.host_permissions].sort());
+  const hosts = [...manifest.host_permissions, ...manifest.optional_host_permissions];
+  assert.deepEqual(rows.sort(), [...manifest.permissions, ...manifest.optional_permissions, ...hosts].sort());
 });
 
 test('the listing leads to the repository', () => {

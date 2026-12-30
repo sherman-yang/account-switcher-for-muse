@@ -1,3 +1,4 @@
+import { META_ACCESS } from './meta-login.js';
 import { museIsWorking, TAB_GROUPS } from './muse-tasks.js';
 import { describeUsage, soonestResetFirst } from './usage-text.js';
 
@@ -34,6 +35,28 @@ const send = (type, details = {}) =>
     (answer) => answer ?? NO_ANSWER,
     () => NO_ANSWER,
   );
+
+// How far the bar of a switch fills in each step, how long it takes to get there, and
+// the text.
+const STEPS = {
+  checking: { fill: 20, ms: 500, text: 'Switching…' },
+  swapping: { fill: 75, ms: 700, text: 'Switching…' },
+  showing: { fill: 95, ms: 1200, text: 'Almost done…' },
+};
+let switching = null; // the row or button that shows the progress, and its text
+
+function showStep(step) {
+  if (!switching || !Object.hasOwn(STEPS, step)) return;
+  const { fill, ms, text } = STEPS[step];
+  const { element, label } = switching;
+  element.style.setProperty('--fill', `${fill}%`);
+  element.style.setProperty('--fill-time', `${ms}ms`);
+  if (label) label.textContent = text;
+}
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.id === chrome.runtime.id && message.type === 'step') showStep(message.step);
+});
 
 function setBusy(busy) {
   for (const element of document.querySelectorAll('button, input')) element.disabled = busy;
@@ -93,7 +116,7 @@ function startDrag(row, press) {
 }
 
 const USAGE_REFRESH_MS = 30 * 1000;
-let shown = { accounts: [], activeId: null, sortByReset: true, asksFirst: false };
+let shown = { accounts: [], activeId: null, sortByReset: true, asksFirst: false, clearsMeta: false };
 let usageStatus = null; // of the current account: 'checking', 'failed' or null
 let lastReading = 0;
 
@@ -110,7 +133,7 @@ function showUsage(row, account, isCurrent) {
 function showAllUsage() {
   for (const account of shown.accounts) {
     const row = document.querySelector(`#accounts [data-id="${account.id}"]`);
-    if (row) showUsage(row, account, account.id === shown.activeId);
+    if (row && row !== switching?.element) showUsage(row, account, account.id === shown.activeId);
   }
 }
 
@@ -174,12 +197,15 @@ function accountRow(account, isCurrent) {
   if (isCurrent) choose.setAttribute('aria-current', 'true');
   choose.addEventListener('click', async () => {
     if (!(await mayStopTask(`Switching to ${account.name}`, 'Switch anyway'))) return;
-    run('Switching…', 'switch', { id: account.id }, ({ muse }, { ended }) => {
+    const { askForMeta } = await run(`Switching to ${account.name}…`, 'switch', { id: account.id }, ({ muse }, { ended }) => {
       if (ended) return `The saved login for ${account.name} had ended. If muse.ai asks, sign in to it again.`;
       return muse === 'enabled'
         ? `Switched to ${account.name}. Press Alt+Shift+C to reopen Muse.`
         : `Switched to ${account.name}.`;
-    });
+    }, row);
+    if (!askForMeta) return;
+    const allowed = await askAboutMeta({ signIn: true });
+    openSignIn(allowed, `Sign in to ${account.name} on muse.ai.`);
   });
 
   const remove = document.createElement('button');
@@ -237,6 +263,37 @@ async function mayStopTask(action, goOn) {
   return stop;
 }
 
+// Asks for access to the cookies of meta.com, see meta-login.js. Resolves to whether it
+// is allowed now. `signIn` tells whether a sign-in follows.
+async function askAboutMeta({ signIn }) {
+  $('main').hidden = true;
+  $('meta-question').hidden = false;
+  $('allow-meta').focus();
+  const allowed = await new Promise((resolve) => {
+    $('skip-meta').onclick = async () => {
+      setBusy(true);
+      await send('metaAsked');
+      resolve(false);
+    };
+    $('allow-meta').onclick = async () => {
+      setBusy(true);
+      // Saved before Chrome asks, because its window can close this popup. The worker
+      // then opens the sign-in page.
+      const saving = send('metaAsked', { signIn });
+      const answer = await chrome.permissions.request(META_ACCESS).catch(() => false);
+      await saving;
+      resolve(answer);
+    };
+  });
+  setBusy(false);
+  $('meta-question').hidden = true;
+  $('main').hidden = false;
+  return allowed;
+}
+
+const openSignIn = (afterAsking, text = 'Sign in on muse.ai, then come back here to save it.') =>
+  run('Opening the sign-in page…', 'addAnother', { afterAsking }, ({ lastError }) => (lastError ? null : text), $('add'));
+
 // Saved before Chrome asks for the permission, because its window can close this popup.
 // Without the permission, the choice counts as “Always switch”.
 async function askFirst() {
@@ -264,7 +321,8 @@ function knownName({ name }) {
 }
 
 async function render(message, failure) {
-  const [state, allowed] = await Promise.all([send('state'), chrome.permissions.contains(TAB_GROUPS).catch(() => false)]);
+  const isAllowed = (permission) => chrome.permissions.contains(permission).catch(() => false);
+  const [state, seesTabGroups, clearsMeta] = await Promise.all([send('state'), isAllowed(TAB_GROUPS), isAllowed(META_ACCESS)]);
   setBusy(false);
   // Also shown when loading fails, so that a problem can be reported.
   $('feedback').hidden = Boolean(state.needsConsent);
@@ -288,7 +346,7 @@ async function render(message, failure) {
   lastReading += 1; // an answer that is still on its way is for the rows before
   usageStatus = null;
   const withMuse = state.muse === 'enabled';
-  shown = { ...state, asksFirst: withMuse && state.askFirst === true && allowed };
+  shown = { ...state, asksFirst: withMuse && state.askFirst === true && seesTabGroups, clearsMeta };
   $('accounts').replaceChildren(
     ...inOrder().map((account) => accountRow(account, account.id === state.activeId)),
   );
@@ -310,15 +368,27 @@ async function render(message, failure) {
   const isNew = state.accounts.length === 0;
   $('add').hidden = state.signedIn && (isNew || !state.activeId);
   $('add-label').textContent = isNew ? 'Sign in to muse.ai' : 'Add another account';
+  $('meta-note').hidden = isNew || clearsMeta || !state.metaAsked || $('add').hidden;
   $('note').textContent = MUSE_NOTES[state.muse] ?? '';
   readUsage();
 }
 
-async function run(progress, type, details, done) {
+// `element` shows how far a switch has come.
+async function run(progress, type, details, done, element) {
   setBusy(true);
   $('status').textContent = progress;
   $('error').hidden = true;
+  if (element) {
+    switching = { element, label: element.querySelector('.usage') };
+    element.style.removeProperty('--fill');
+    element.style.removeProperty('--fill-time');
+    element.classList.add('switching');
+    element.getBoundingClientRect(); // so that the bar starts at zero
+    showStep('checking');
+  }
   const result = await send(type, details);
+  switching = null;
+  element?.classList.remove('switching');
   await render(result.ok && done ? (state) => done(state, result) : undefined, result.error);
   return result;
 }
@@ -341,7 +411,13 @@ $('agree').addEventListener('click', () => run('Starting…', 'agree'));
 $('add').addEventListener('click', async () => {
   // Muse is restarted only if an account is signed in.
   if (shown.signedIn && !(await mayStopTask('Adding another account', 'Continue anyway'))) return;
-  run('Opening the sign-in page…', 'addAnother', {}, () => 'Sign in on muse.ai, then come back here to save it.');
+  const mustAsk = shown.accounts.length > 0 && !shown.clearsMeta && !shown.metaAsked;
+  openSignIn(mustAsk && (await askAboutMeta({ signIn: true })));
+});
+
+$('prevent').addEventListener('click', async () => {
+  await askAboutMeta({ signIn: false });
+  await render();
 });
 
 $('choose-ask').addEventListener('click', askFirst);
@@ -356,6 +432,8 @@ $('by-reset').addEventListener('change', async ({ target }) => {
   await render();
   target.focus();
 });
+
+$('version').textContent = `v${chrome.runtime.getManifest().version}`;
 
 // Keeps the times right while the popup stays open.
 setInterval(showAllUsage, USAGE_REFRESH_MS);
