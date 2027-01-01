@@ -12,8 +12,12 @@
     "ja": ["muse アカウント 切り替え", "muse 複数 アカウント", "muse 利用枠"],
     "ko": ["muse 계정 전환", "muse 여러 계정", "muse 사용량"],
     "es": ["cambiar cuenta muse", "muse varias cuentas", "muse límite de uso"],
-    "pt_BR": ["trocar conta muse", "muse várias contas", "muse limite de uso"],
-    "de": ["muse konto wechseln", "muse mehrere konten", "muse nutzungslimit"],
+    "pt_BR": ["trocar de conta muse", "muse várias contas", "muse limite de uso"],
+    "de": ["muse konto wechseln", "muse mehrere konten", "muse limit"],
     "fr": ["changer compte muse", "muse plusieurs comptes", "muse limite utilisation"]
+  },
+  "held_back": {
+    "en": ["muse quota", "muse usage reset"],
+    "zh_CN": ["muse 用量"]
   }
 }

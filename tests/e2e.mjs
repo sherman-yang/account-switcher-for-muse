@@ -51,6 +51,7 @@ const website = {
   renewOnLoad: false,
   removesEnded: false, // whether a page removes a login that has ended, and only that
   signsInAgain: null,
+  isDown: false, // whether the home page answers with an error
   // The function that tells the usage, and who has asked for it.
   action: `40${'a1'.repeat(20)}`,
   percentUsed: { A: 28, B: 82, C: 100 },
@@ -89,6 +90,7 @@ function startServer() {
     if (url.pathname.startsWith('/_next/')) {
       return send(200, `// (0,b.createServerReference)("${website.action}",b.callServer,void 0,b.findSourceMapURL,"fetchSubscriptionAction")`, { 'content-type': 'text/javascript' });
     }
+    if (website.isDown && url.pathname === '/') return send(503, {});
     if (url.pathname === '/whoami') return send(200, { user, cookies: req.headers.cookie ?? '' });
     if (url.pathname === '/api/hatch/extension-pairing') return user ? send(200, { user }) : send(401, {});
     if (url.pathname === '/login') {
@@ -1021,6 +1023,46 @@ async function main() {
       await choose('B');
       await choose('A');
       assert.equal(await webUser(), 'A');
+    });
+
+    await check('names the saved accounts when muse.ai does not answer, and asks before saving an ended login', async () => {
+      const names = () => popup.eval(`[...document.querySelectorAll('#known-names button')].map((button) => button.textContent)`);
+      const sessionNow = async () => (await jar()).find(({ name }) => name === 'hatch_sess')?.value;
+      website.isDown = true;
+      await visit('/renew');
+      await sleep(1800);
+      await refresh();
+      assert.equal(await text('status'), 'Couldn’t confirm your account');
+      assert.match(await text('unconfirmed'), /^muse\.ai didn’t answer/);
+      assert.deepEqual([await shown('known'), await names()], [true, ['A', 'B']]);
+      website.isDown = false;
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as A');
+      assert.equal(await shown('known'), false);
+      // muse.ai has ended the login, but leaves its cookie.
+      const token = await sessionNow();
+      sessions.delete(token);
+      await popup.eval(`chrome.cookies.set({ url: 'https://muse.ai/', name: 'hatch_sess', value: 'ended', secure: true, httpOnly: true, sameSite: 'lax' }).then(() => 1)`);
+      await sleep(500);
+      await refresh();
+      assert.match(await text('unconfirmed'), /^muse\.ai doesn’t tell/);
+      await click('#known-names button');
+      assert.match(await text('status'), /nobody signed in.*click again/);
+      assert.equal((await stored('accounts')).find(({ name }) => name === 'A').cookies.find(({ name }) => name === 'hatch_sess').value, token);
+      sessions.set(token, 'A');
+      await popup.eval(`chrome.cookies.set({ url: 'https://muse.ai/', name: 'hatch_sess', value: '${token}', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 86400 }).then(() => 1)`);
+      await refresh();
+      assert.equal(await text('status'), 'Signed in as A');
+    });
+
+    await check('says how to go on before the current account is removed', async () => {
+      const top = () => popup.eval(`document.querySelector('li.current .remove').getBoundingClientRect().top`);
+      const before = await top();
+      await popup.eval(`document.querySelector('li.current .remove').click()`);
+      assert.match(await text('status'), /^Switch accounts first/);
+      assert.equal(await top(), before, 'the button stays under the mouse');
+      await refresh();
+      assert.equal(await popup.eval(`document.querySelectorAll('.account').length`), 2);
     });
 
     await check('opens one sign-in page only, without account suggestions', async () => {

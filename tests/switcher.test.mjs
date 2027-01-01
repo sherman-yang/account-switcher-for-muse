@@ -461,19 +461,20 @@ function fakeStorage(quota = Infinity) {
 }
 
 function openPage(chrome, quota) {
-  const page = { id: 1, url: 'https://muse.ai/', active: true, storage: fakeStorage(quota), delays: {}, before: () => {} };
+  const page = { id: 1, url: 'https://muse.ai/', active: true, storage: fakeStorage(quota), session: fakeStorage(), delays: {}, before: () => {} };
   chrome.tabList = [page];
-  chrome.scripting.executeScript = async ({ func, args }) => {
+  chrome.scripting.executeScript = async ({ target, func, args }) => {
+    const tab = chrome.tabList.find(({ id }) => id === target.tabId) ?? page;
     page.before(func.name);
     const delay = page.delays[func.name];
     delete page.delays[func.name];
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     const world = vm.createContext({
       args,
-      location: new URL(page.url),
+      location: new URL(tab.url),
       localStorage: page.storage,
-      sessionStorage: fakeStorage(),
-      document: { scripts: [] },
+      sessionStorage: tab.session,
+      document: { scripts: tab.viewerId ? [{ textContent: `"viewerId":"${tab.viewerId}"` }] : [] },
       window: { stop() {} },
     });
     return [{ result: structuredClone(vm.runInContext(`(${func})(...args)`, world)) }];
@@ -1127,4 +1128,175 @@ test('does not save that choice before the user has agreed to the notice', async
   const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, fetchPage: website(chrome) });
   assert.equal((await switcher.handle({ type: 'askFirst', on: true })).ok, false);
   assert.equal(chrome.store.askFirst, undefined);
+});
+
+// ---- accounts that can't be confirmed ----
+
+test('says why an account is not confirmed, and lets the user choose it', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  const unconfirmed = async () => {
+    const { activeId, signedIn, unconfirmed: reason } = await switcher.handle({ type: 'state' });
+    assert.deepEqual([activeId, signedIn], [null, true]);
+    return reason;
+  };
+  chrome.jar = login('B2');
+  chrome.ended = ['session-B2'];
+  assert.equal(await unconfirmed(), 'unnamed');
+  chrome.offline = true;
+  assert.equal(await unconfirmed(), 'unanswered');
+  const result = await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  assert.match(result.error, /didn’t answer.*Nothing was changed/);
+  assert.deepEqual(chrome.museLog, []);
+  // The user says that it is B. The website confirms that later.
+  assert.deepEqual(await switcher.handle({ type: 'save', name: 'B', overwrite: true }), { ok: true });
+  Object.assign(chrome, { offline: false, ended: [] });
+  const state = await switcher.handle({ type: 'state' });
+  assert.deepEqual([state.activeId, state.unconfirmed], [idOf(chrome, 'B'), null]);
+  assert.deepEqual(chrome.store.accounts.map(({ name, viewerId }) => [name, viewerId]), [['A', '65'], ['B', '66']]);
+  assert.equal((await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') })).ok, true);
+  // Someone who is named but not saved is no such case, and neither is nobody.
+  chrome.jar = login('C');
+  assert.equal(await unconfirmed(), null);
+  chrome.offline = true;
+  chrome.jar = [];
+  assert.equal((await switcher.handle({ type: 'state' })).unconfirmed, null);
+});
+
+test('asks before it saves a login that the website does not accept', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  chrome.jar = login('C');
+  chrome.ended = ['session-C'];
+  assert.deepEqual(await switcher.handle({ type: 'save', name: 'C' }), { ok: true, confirmEnded: true });
+  assert.deepEqual(await switcher.handle({ type: 'save', name: 'B', overwrite: true }), { ok: true, confirmEnded: true });
+  assert.deepEqual(chrome.store.accounts.map(({ cookies }) => sessionIn(cookies)), ['session-A', 'session-B']);
+  assert.deepEqual(await switcher.handle({ type: 'save', name: 'C', anyway: true }), { ok: true });
+  assert.equal(sessionIn(accountOf(chrome, 'C').cookies), 'session-C');
+});
+
+test('an account without an ID never takes over the login of another one', async () => {
+  // Signed in to B without its ID, or to nobody, with and without the ID of B.
+  for (const [signedIn, known] of [[true, false], [false, true], [false, false]]) {
+    for (const times of [1, 9]) {
+      const { chrome } = await twoAccounts();
+      accountOf(chrome, 'A').viewerId = null;
+      if (!known) accountOf(chrome, 'B').viewerId = null;
+      if (!signedIn) Object.assign(chrome, { jar: [] }).store.activeId = null;
+      const answer = website(chrome);
+      let asked = 0;
+      let late = 0;
+      const switcher = createSwitcher(chrome, {
+        vault: plainVault(chrome), settleMs: 0, signOutMs: 0,
+        fetchPage: async () => {
+          asked += 1;
+          if (signedIn && asked <= 2) return { ok: false }; // so that B stays without its ID
+          if (late < times) {
+            late += 1;
+            chrome.jar = login('B2');
+          }
+          return answer();
+        },
+      });
+      const result = await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+      assert.ok(late > 0);
+      assert.equal(sessionIn(accountOf(chrome, 'A').cookies), 'session-A', `${signedIn} ${known} ${times}`);
+      assert.equal(result.ok, times === 1);
+      assert.equal(valueOf(chrome, 'hatch_sess'), times === 1 ? 'session-A' : signedIn ? 'session-B' : undefined);
+      assert.deepEqual(chrome.museLog.slice(-1), [true]);
+    }
+  }
+});
+
+test('an account without an ID keeps a login that was renewed in the switch', async () => {
+  const { chrome } = await twoAccounts();
+  accountOf(chrome, 'A').viewerId = null;
+  const answer = website(chrome);
+  let asked = 0;
+  const switcher = createSwitcher(chrome, {
+    vault: plainVault(chrome), settleMs: 0, signOutMs: 0,
+    fetchPage: async () => {
+      if (++asked === 1) chrome.jar = login('A2');
+      return answer();
+    },
+  });
+  assert.equal((await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') })).ok, true);
+  assert.equal(sessionIn(accountOf(chrome, 'A').cookies), 'session-A2');
+  assert.equal(accountOf(chrome, 'A').viewerId, '65');
+});
+
+test('another account saved under an old name does not get the page data of the old one', async () => {
+  const { chrome, switcher, page } = await twoPages();
+  const before = idOf(chrome, 'B');
+  chrome.tabList = []; // only the side panel is open
+  chrome.jar = login('C');
+  await switcher.handle({ type: 'state' });
+  assert.deepEqual(await switcher.handle({ type: 'save', name: 'B', overwrite: true }), { ok: true });
+  assert.notEqual(idOf(chrome, 'B'), before);
+  assert.equal(chrome.store.activeId, idOf(chrome, 'B'));
+  assert.deepEqual(chrome.store.accounts.map(({ name }) => name), ['A', 'B']);
+  chrome.tabList = [page];
+  await switcher.onPageLoaded(page);
+  assert.deepEqual({ ...page.storage }, { __ext_1: 'SessionShift' });
+  assert.equal(chrome.store.pageStorageDue, false);
+});
+
+test('clears the data of each tab that showed the old account, and of no other', async () => {
+  for (const type of ['switch', 'addAnother']) {
+    const { chrome, switcher, page } = await twoPages();
+    const tab = (id, url, viewerId) => ({ id, url, viewerId, windowId: 1, session: Object.assign(fakeStorage(), { step: 'old', __ext_2: 'kept' }) });
+    const [home, chat, isolated] = [tab(2, 'https://muse.ai/', '66'), tab(3, 'https://muse.ai/c/1', '66'), tab(4, 'https://muse.ai/c/2', '90')];
+    page.viewerId = '66';
+    chrome.tabList = [page, home, chat, isolated];
+    assert.equal((await switcher.handle({ type, id: idOf(chrome, 'A') })).ok, true);
+    for (const cleared of [home, chat]) assert.deepEqual({ ...cleared.session }, { __ext_2: 'kept' }, type);
+    assert.equal(isolated.session.step, 'old', type);
+  }
+});
+
+// ---- the login is checked at every step ----
+
+test('undoes a switch when the login cookie is not the one that was put in', async () => {
+  const { chrome, switcher } = await twoAccounts();
+  const { set } = chrome.cookies;
+  // The website gives the cookie another value right away, and always names A.
+  chrome.cookies.set = (details) => set({ ...details, value: details.value === 'session-A' ? 'session-A7' : details.value });
+  const result = await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  assert.match(result.error, /Couldn’t switch. Your previous account was restored/);
+  assert.equal(valueOf(chrome, 'hatch_sess'), 'session-B');
+  assert.equal(sessionIn(accountOf(chrome, 'A').cookies), 'session-A');
+});
+
+test('never saves a login with the ID of the one before', async () => {
+  const chrome = fakeChrome({ cookies: login('A') });
+  const answer = website(chrome);
+  let asked = 0;
+  const switcher = createSwitcher(chrome, {
+    vault: plainVault(chrome), settleMs: 0, signOutMs: 0,
+    fetchPage: async () => {
+      const page = await answer();
+      const text = await page.text();
+      if (++asked === 1) chrome.jar = login('B'); // right after the answer about A
+      return { ...page, text: async () => text };
+    },
+  });
+  assert.deepEqual(await switcher.handle({ type: 'save', name: 'B' }), { ok: true });
+  assert.deepEqual([sessionIn(accountOf(chrome, 'B').cookies), accountOf(chrome, 'B').viewerId], ['session-B', '66']);
+});
+
+test('does not switch when the login changes right after it was recognized', async () => {
+  const { chrome } = await twoAccounts();
+  const { getAll } = chrome.cookies;
+  let stopped = false;
+  let reads = 0;
+  openPage(chrome).before = (name) => void (stopped ||= name === 'stopLoading');
+  // After the pages have stopped, the login is read twice to recognize it, and once more.
+  chrome.cookies.getAll = async (details) => {
+    if (stopped && ++reads === 3) chrome.jar = login('C');
+    return getAll(details);
+  };
+  const switcher = createSwitcher(chrome, { vault: plainVault(chrome), settleMs: 0, signOutMs: 0, fetchPage: website(chrome) });
+  const result = await switcher.handle({ type: 'switch', id: idOf(chrome, 'A') });
+  assert.match(result.error, /just changed. Nothing was changed here/);
+  assert.equal(valueOf(chrome, 'hatch_sess'), 'session-C');
+  assert.equal(sessionIn(accountOf(chrome, 'B').cookies), 'session-B');
+  assert.deepEqual(chrome.museLog, []);
 });

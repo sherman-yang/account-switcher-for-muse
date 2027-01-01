@@ -28,7 +28,7 @@ body:
     attributes:
       label: Version of this extension and of Chrome
       description: You find them at the top of the popup and in chrome://version.
-      placeholder: 2.3.3, Chrome 149
+      placeholder: 2.3.4, Chrome 149
   - type: checkboxes
     id: private
     attributes:

@@ -62,8 +62,16 @@ function setBusy(busy) {
   for (const element of document.querySelectorAll('button, input')) element.disabled = busy;
 }
 
-function statusText({ activeId, signedIn, accounts }) {
+const UNCONFIRMED = {
+  unanswered: 'muse.ai didn’t answer, so your account couldn’t be confirmed. Open this window again, or choose it yourself.',
+  unnamed: 'muse.ai doesn’t tell which account this is. If its page shows that you’re signed in, choose the account yourself.',
+};
+
+const ENDED = 'muse.ai shows nobody signed in. Sign in there first, or click again to save anyway.';
+
+function statusText({ activeId, signedIn, unconfirmed, accounts }) {
   if (activeId) return `Signed in as ${accounts.find((account) => account.id === activeId).name}`;
+  if (unconfirmed && accounts.length > 0) return 'Couldn’t confirm your account';
   if (signedIn) return 'This account isn’t saved yet';
   return 'Not signed in to muse.ai';
 }
@@ -221,6 +229,10 @@ function accountRow(account, isCurrent) {
       remove.classList.add('confirm');
       remove.textContent = 'Remove?';
       remove.setAttribute('aria-label', `Confirm removing ${account.name}`);
+      // One line, so that the button stays under the mouse.
+      if (isCurrent && shown.accounts.length > 1) {
+        $('status').textContent = 'Switch accounts first, or you’ll have to save it again.';
+      }
     }
   });
 
@@ -316,8 +328,19 @@ function knownName({ name }) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = name;
-  button.addEventListener('click', () => run('Saving…', 'save', { name, overwrite: true }));
+  button.addEventListener('click', () => save(name, true));
   return button;
+}
+
+let saveAnyway = null; // the name to save under although muse.ai shows nobody signed in
+
+async function save(name, overwrite) {
+  const anyway = saveAnyway === name;
+  const result = await run('Saving…', 'save', { name, overwrite, anyway }, (state, { confirmEnded }) =>
+    confirmEnded ? ENDED : statusText(state),
+  );
+  saveAnyway = result.confirmEnded || (anyway && result.confirmOverwrite) ? name : null;
+  return result;
 }
 
 async function render(message, failure) {
@@ -357,7 +380,8 @@ async function render(message, failure) {
   $('asking').hidden = !withMuse || state.askFirst === null;
   $('ask-first').checked = shown.asksFirst;
   $('save').hidden = !state.signedIn || state.activeId !== null;
-  const candidates = state.accounts.filter((account) => !account.identified);
+  const candidates = state.unconfirmed ? state.accounts : state.accounts.filter((account) => !account.identified);
+  $('unconfirmed').textContent = UNCONFIRMED[state.unconfirmed] ?? '';
   $('known').hidden = candidates.length === 0;
   $('known-names').replaceChildren(...candidates.map(knownName));
   document.querySelector('label[for="name"]').textContent =
@@ -397,7 +421,7 @@ $('save').addEventListener('submit', async (event) => {
   event.preventDefault();
   const name = $('name').value;
   const overwrite = $('save').dataset.overwrite === name;
-  const result = await run('Saving…', 'save', { name, overwrite });
+  const result = await save(name, overwrite);
   if (result.confirmOverwrite) {
     $('save').dataset.overwrite = name;
     $('save-button').textContent = `Replace the login saved as “${name.trim()}”`;

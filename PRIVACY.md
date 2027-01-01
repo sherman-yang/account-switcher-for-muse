@@ -2,7 +2,7 @@
 
 **English** | [简体中文](PRIVACY.zh-CN.md)
 
-Account Switcher for Muse ("the extension") · Effective December 30, 2026
+Account Switcher for Muse ("the extension") · Effective January 1, 2027
 
 The extension switches between your own muse.ai accounts and shows how much of its usage limit each one has left. To do that, it saves the logins of those accounts on your computer. The developer never receives any of your data.
 
@@ -22,7 +22,7 @@ If an update handles other data, the popup asks again. Until you agree, the new 
 | How much of its usage limit each account has used, when the limit resets, and when this was checked | To show it in the list |
 | The names that you give your accounts, how you sort them, whether you want to be asked before a task is stopped, and whether you were asked about access to meta.com | To show the list the way you want it |
 | The addresses of your open muse.ai tabs | To refresh those tabs after a switch. They are not saved |
-| The titles of your tab groups, only if you choose “Ask me first” | To warn you before a switch stops a task that the Muse extension is doing in your browser. They are read at the moment you switch and are not saved |
+| The titles of your tab groups, only if you choose “Ask me first” | To warn you before a switch stops a task that the Muse extension is doing in your browser. They are read at the moment you switch or add another account, and are not saved |
 | The cookies of meta.com, only if you allow it | To delete them right before a sign-in, because signing in to one muse.ai account can end the login of another. They are not saved, and their content is not used |
 | Whether the Muse extension is installed and turned on | To turn it off and on again in a switch, so that it uses the new account. Whether it was on is saved only until the switch is finished |
 

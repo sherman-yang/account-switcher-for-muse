@@ -10,7 +10,7 @@ Thank you for looking at this. You don't have to write code to help: an idea, a 
 - [Report a problem](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=problem.yml).
 - Ask or talk about anything else in the [discussions](https://github.com/sherman-yang/account-switcher-for-muse/discussions).
 
-You can write in any language. Never include cookies, email addresses or other login data, also not in screenshots. If you found a security problem, don't describe it in public. Write to the contact address on the [store page](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken).
+You can write in any language. Never include cookies, email addresses or other login data, also not in screenshots. If you found a security problem, don't describe it in public. [Report it in private](SECURITY.md).
 
 ## Your first change
 

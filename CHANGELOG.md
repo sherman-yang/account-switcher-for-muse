@@ -4,6 +4,15 @@
 
 What is new for users in each version.
 
+## 2.3.4
+
+- If muse.ai doesn't answer, the popup no longer says that a saved account isn't saved. It says what happened, and you can choose the account by its name.
+- In a rare case, a login that arrived in the middle of a switch was saved under the wrong account. That no longer happens.
+- If you replace a saved account with a different one, the new one no longer gets the drafts and settings of the old one.
+- The popup asks before it saves a login that muse.ai doesn't accept.
+- Before you remove the account you are signed in to, the popup tells you how to keep switching.
+- A switch clears the temporary page data in all muse.ai tabs of the old account, not only in one.
+
 ## 2.3.3
 
 - Signing in to one account no longer has to end the login of another. If you allow it, “Add another account” deletes Chrome's meta.com cookies right before the sign-in page opens. This needs access to meta.com. It is optional, and you are asked the first time you need it.

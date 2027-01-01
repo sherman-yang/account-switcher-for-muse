@@ -112,6 +112,13 @@ function pageAccount(pattern) {
   return null;
 }
 
+// Runs inside a muse.ai page. Clears what belongs to this tab alone.
+function forgetTabData(keepPrefix) {
+  for (const key of Object.keys(sessionStorage)) {
+    if (!key.startsWith(keepPrefix)) sessionStorage.removeItem(key);
+  }
+}
+
 // Runs inside a muse.ai page.
 function forgetSuggestions(key) {
   sessionStorage.removeItem(key);
@@ -142,6 +149,7 @@ export function createSwitcher(
   const patch = (changes) => vault.set(changes);
   let lookedUp = null; // the login that the website was last asked about
   let unanswered = false; // whether it could not tell whose login that is
+  let unnamed = false; // whether it gave no account ID, also when it did answer
   const agreed = (state) => state.consent === CONSENT;
   const agreedToLogins = (state) => state.consent >= CONSENT_LOGINS;
   const activeOf = (state) => state.accounts.find((account) => account.id === state.activeId);
@@ -221,6 +229,7 @@ export function createSwitcher(
       const after = await readCookies();
       lookedUp = sessionOf(after);
       unanswered = !viewerId && !ended;
+      unnamed = !viewerId;
       if (sameSession(cookies, after)) return { cookies: after, viewerId, ended };
       cookies = after;
     }
@@ -333,17 +342,34 @@ export function createSwitcher(
     for (const tab of await liveTabs()) await api.tabs.reload(tab.id).catch(() => {});
   }
 
+  // Whether a tab shows the account before. It doesn't when its page belongs to the
+  // new account, or to the SessionShift login of another one.
+  async function showsOldAccount(tab, leavingId, currentId) {
+    if (!isMainPage(tab)) return false;
+    if (!leavingId && !currentId) return true;
+    const shown = await runInTab(tab.id, pageAccount, [VIEWER_ID.source]);
+    return !shown || (leavingId ? shown === leavingId : shown !== currentId);
+  }
+
+  // Each tab has data of its own, besides the page data that all of them share.
+  const forgetTab = (tab) => runInTab(tab.id, forgetTabData, [SESSIONSHIFT_PREFIX]);
+
+  async function forgetTabs(leavingId) {
+    await Promise.all(
+      (await liveTabs()).map(async (tab) => {
+        if (await showsOldAccount(tab, leavingId)) await forgetTab(tab);
+      }),
+    );
+  }
+
   // Shows the new account in every tab. Spaces and chats belong to one account, so
-  // a tab that shows one goes to the home page. A tab stays on its page when that
-  // belongs to the new account, or to the SessionShift login of another one.
+  // a tab that shows one of the account before goes to the home page.
   async function showNewAccount(leavingId, currentId) {
     await Promise.all(
       (await liveTabs()).map(async (tab) => {
-        let home = isMainPage(tab) && tab.url !== `${ORIGIN}/`;
-        if (home && (leavingId || currentId)) {
-          const shown = await runInTab(tab.id, pageAccount, [VIEWER_ID.source]);
-          home = !shown || (leavingId ? shown === leavingId : shown !== currentId);
-        }
+        const isOld = await showsOldAccount(tab, leavingId, currentId);
+        if (isOld) await forgetTab(tab);
+        const home = isOld && tab.url !== `${ORIGIN}/`;
         const show = home ? api.tabs.update(tab.id, { url: `${ORIGIN}/` }) : api.tabs.reload(tab.id);
         await show.catch(() => {});
       }),
@@ -593,7 +619,12 @@ export function createSwitcher(
       const login = await readLogin();
       const replaced = !sameSession(login.cookies, wanted);
       const isLeaving = Boolean(leaving) && login.viewerId === leaving.viewerId;
-      const isOther = next.viewerId ? login.viewerId !== next.viewerId : replaced && isLeaving;
+      // Without an ID of `next`, a login that came instead of the saved one is taken for
+      // its renewal only if it can't be of another saved account.
+      const mayBeOther = state.accounts.some(
+        (account) => account !== next && (!account.viewerId || account.viewerId === login.viewerId),
+      );
+      const isOther = next.viewerId ? login.viewerId !== next.viewerId : replaced && mayBeOther;
       if (!login.viewerId || !isOther) {
         if (login.viewerId) Object.assign(next, { viewerId: login.viewerId, cookies: login.cookies });
         return login;
@@ -675,7 +706,11 @@ export function createSwitcher(
       // The popup has to stay open while it still has to ask for access to meta.com.
       const askForMeta =
         mustSignIn && !(await load()).metaAsked && !(await api.permissions.contains(META_ACCESS).catch(() => false));
-      refresh = () => (mustSignIn ? openCleanSignIn(!askForMeta) : showPages(leavingId));
+      refresh = async () => {
+        if (!mustSignIn) return showPages(leavingId);
+        await forgetTabs(leavingId);
+        return openCleanSignIn(!askForMeta);
+      };
       await finishPageStorage(restartMuse && nextId);
       await finish({ restartMuse });
       return login.ended ? { ended: true, askForMeta } : {};
@@ -702,7 +737,9 @@ export function createSwitcher(
     if (!isSignedIn(await readCookies())) return { signedIn: false };
     if (!(await recognize(state))) {
       throw new SwitchError(
-        'The account you’re signed in to isn’t saved yet. Save it before switching. Nothing was changed.',
+        unanswered
+          ? 'muse.ai didn’t answer, so the account you’re signed in to couldn’t be confirmed. Nothing was changed. Try again.'
+          : 'The account you’re signed in to isn’t saved yet. Save it before switching. Nothing was changed.',
       );
     }
     return { signedIn: true };
@@ -738,6 +775,8 @@ export function createSwitcher(
         metaAsked: state.metaAsked,
         activeId: current?.id ?? null,
         signedIn,
+        // Why the account isn't known, unless the website named one that isn't saved.
+        unconfirmed: signedIn && !current && unnamed ? (unanswered ? 'unanswered' : 'unnamed') : null,
         muse: muse ? (muse.enabled ? 'enabled' : 'disabled') : 'missing',
         lastError: state.lastError,
       };
@@ -788,7 +827,10 @@ export function createSwitcher(
       if (state.signInDue) await patch({ signInDue: 0 });
       const { signedIn } = await requireSavedLogin(state);
       if (signedIn) {
-        await swapLogin(null, () => openCleanSignIn());
+        await swapLogin(null, async (leavingId) => {
+          await forgetTabs(leavingId);
+          await openCleanSignIn();
+        });
         return {};
       }
       // Already signed out, but the website leaves the other cookies of a login that has
@@ -823,13 +865,16 @@ export function createSwitcher(
       return Date.now() < (await load()).signInDue ? actions.addAnother() : {};
     },
 
-    async save({ name, overwrite = false }) {
+    // `anyway` saves a login that the website doesn't seem to accept. It looks the same
+    // when a new version of the website doesn't name the account any more.
+    async save({ name, overwrite = false, anyway = false }) {
       const trimmed = String(name ?? '').trim();
       if (!trimmed) throw new SwitchError('Enter a name for this account.');
-      const { cookies, viewerId } = await readLogin();
+      const { cookies, viewerId, ended } = await readLogin();
       if (!isSignedIn(cookies)) {
         throw new SwitchError('You’re not signed in to muse.ai. Sign in first.');
       }
+      if (ended && !anyway) return { confirmEnded: true };
       const state = await load();
       const same = state.accounts.find(
         (account) =>
@@ -846,7 +891,11 @@ export function createSwitcher(
       }
       // The name now stands for someone else, whose usage and page data these aren't.
       if (account !== same) delete account.usage;
-      if (viewerId && account.viewerId && account.viewerId !== viewerId) account.pageStorage = {};
+      if (viewerId && account.viewerId && account.viewerId !== viewerId) {
+        // The page data that may still be in the pages stays with the ID of the old one.
+        if (state.pageStorageOwner === account.id) state.removedViewerId = account.viewerId;
+        Object.assign(account, { id: crypto.randomUUID(), pageStorage: {} });
+      }
       account.viewerId = viewerId ?? (account === same ? account.viewerId : null);
       account.cookies = cookies;
       account.savedAt = Date.now();

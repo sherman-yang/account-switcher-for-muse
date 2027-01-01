@@ -137,8 +137,10 @@ Untick it to use your own order. Drag an account up or down with the mouse, or s
 
 - Don't sign out on the website, because that can end the saved login. Use **Add another account** instead.
 - Don't open other muse.ai pages while you sign in. The sign-in page may otherwise report "Your login session expired" and need a refresh.
-- If you see "This account isn’t saved yet", check which account muse.ai shows, then click its name under "Which account is this?". A wrong choice replaces the saved login of that account. If it is none of them, save it under a new name.
-- To rename the account you are signed in to, remove it and save it again under the new name.
+- If you see "Couldn’t confirm your account", muse.ai didn’t answer or didn’t tell whose login it is. Open the popup again. If that doesn’t help, check which account muse.ai shows, then click its name under "Which account is this?". A wrong choice replaces the saved login of that account.
+- If you see "This account isn’t saved yet", save it under a name. If names are shown under "Which account is this?" and it is one of them, click that name instead.
+- Before you remove the account you are signed in to, switch to another one. Otherwise you can’t switch until you have saved it again.
+- To rename the account you are signed in to, remove it and save it again right away under the new name.
 - A red `!` on the icon means that the last action failed. Open the popup to see why.
 
 ## Questions
@@ -149,11 +151,11 @@ Install Account Switcher for Muse, save each account once under a name, and clic
 
 ### Why does the Muse extension stay on my old account?
 
-It signs in with the muse.ai cookies that all of Chrome shares, and then remembers the result. We tested it: changing only the login cookie leaves the extension on the old account until it is restarted. Tools that give a single tab its own login don't change the shared cookies at all. That is why this extension replaces the cookies and restarts the Muse extension.
+The Muse extension signs in with the muse.ai cookies that all of Chrome shares, and then remembers the account. We tested it: changing only the login cookie leaves the extension on the old account until it is restarted. Tools that give a single tab its own login don't change the shared cookies at all. That is why this extension replaces the cookies and restarts the Muse extension.
 
 ### Can I see how much of my Muse usage limit is left?
 
-Yes. Each saved account shows how much is left, when the limit resets and when that was checked. Only the account you are signed in to can be checked, so the others show their last numbers.
+Account Switcher for Muse shows how much of its usage limit each saved account has left, when the limit resets and when that was checked. Only the account you are signed in to can be checked, so the others show their last numbers.
 
 ### Does switching stop a task that Muse is working on?
 
@@ -161,7 +163,7 @@ Only if Muse is working in your own Chrome through its extension. You can be ask
 
 ### Why do I have to sign in to an account again?
 
-muse.ai has ended its saved login. That can happen when you sign in to another account in the same Chrome. Click the account and sign in on the page that opens. To avoid it, see [Keep your other accounts signed in](#keep-your-other-accounts-signed-in).
+muse.ai has ended its saved login. That can happen when you sign in to another account in the same Chrome. Click the account and sign in on the page that opens. If no sign-in page opens, click **Add another account** and sign in to it there. The saved login is then updated. To avoid it, see [Keep your other accounts signed in](#keep-your-other-accounts-signed-in).
 
 ### Where are my logins saved?
 
@@ -169,7 +171,7 @@ Only in Chrome on your computer, encrypted with AES-256. There is no server, and
 
 ### Can I use two Muse accounts at the same time?
 
-Not with this extension: all normal muse.ai tabs and the Muse extension use one account at a time. For two at once, use two Chrome profiles, each with its own login.
+To use two Muse accounts at the same time, use two Chrome profiles, each with its own login. With Account Switcher for Muse, all normal muse.ai tabs and the Muse extension use one account at a time.
 
 ## How it works
 
@@ -188,7 +190,7 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 
 **Usage.** A hidden page of this extension loads `robots.txt` of muse.ai and calls the same function as the settings page of the website (`fetchSubscriptionAction`). The ID of that function changes with new versions of the website. The extension looks it up in the public code of the website, which it reads as text and never runs. An answer is discarded if another account has signed in meanwhile, and numbers that can't be read are never estimated. A switch goes first: a check that hasn't sent its request yet is dropped.
 
-**Tasks of Muse.** The Muse extension keeps the tabs that it works in in a tab group. The title of that group starts with a sign for the state of the task (⏳ ▶️ ⏸️ while it isn't finished, ✅ ❌ ⏹️ afterwards) and ends with an invisible mark. If you chose **Ask me first**, the popup reads the titles of your tab groups when you click an account, and warns you if one of them shows an unfinished task. If Chrome doesn't give the titles, it warns you as well.
+**Tasks of Muse.** The Muse extension keeps the tabs that it works in in a tab group. The title of that group starts with a sign for the state of the task (⏳ ▶️ ⏸️ while it isn't finished, ✅ ❌ ⏹️ afterwards) and ends with an invisible mark. If you chose **Ask me first**, the popup reads the titles of your tab groups when you click an account or **Add another account**, and warns you if one of them shows an unfinished task. If Chrome doesn't give the titles, it warns you as well.
 
 **Signing in.** Add another account opens the sign-in page in one tab and unloads the other muse.ai tabs, which load again when you open them. The sign-in page skips the list of suggested accounts. Muse builds that list from your Facebook, Instagram and Meta logins, and this extension doesn't change it. The cookies of muse.ai are cleared first, and with your permission also those of meta.com. If they can't be deleted, the sign-in page isn't opened and the popup says so. The same page opens when you click an account whose login muse.ai has deleted.
 
@@ -199,7 +201,7 @@ If step 3 fails, the previous account is restored, the tabs stay on their pages 
 See also the [privacy policy](PRIVACY.md).
 
 - **Your consent:** nothing is read or saved before you agree in the popup. The popup asks again if the extension starts to handle other data. Until you agree to that, the new data is not read, and what you agreed to before continues: saved logins and page data are kept up to date.
-- **Tab groups:** their titles are read only if you chose **Ask me first**, only at the moment you switch, and are never saved.
+- **Tab groups:** their titles are read only if you chose **Ask me first**, only at the moment you switch or add another account, and are never saved.
 - **Cookies of meta.com:** they are looked up only if you allowed it, only to delete them right before a sign-in, and are never saved or sent.
 - **What is saved:** the names you enter, account IDs, muse.ai cookies, muse.ai page data, and the usage of each account with the time of the check.
 - **Where:** in `chrome.storage.local` on your computer. It survives restarts and updates of the extension, and is deleted when you remove the extension.
@@ -256,6 +258,8 @@ Logic, usage, running tasks, encryption, failure cases and the rules of the Chro
 ```bash
 node --test tests/*.test.mjs
 ```
+
+GitHub runs these for every pull request and every push to `main`.
 
 End-to-end checks:
 
@@ -315,7 +319,7 @@ Every idea, question and pull request is welcome, also a first one. The [contrib
 - [Suggest an idea](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=idea.yml)
 - [Report a problem](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=problem.yml)
 
-Never include cookies or other login data in an issue.
+Never include cookies or other login data in an issue. Report a security problem [in private](SECURITY.md).
 
 ## License
 

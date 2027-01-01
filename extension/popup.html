@@ -63,8 +63,8 @@
           <button id="choose-switch" type="button">Always switch</button>
         </div>
         <p class="small">
-          To notice such a task, “Ask me first” reads the titles of your tab groups when you switch. Chrome will ask you to
-          allow that. The titles are not saved.
+          To notice such a task, “Ask me first” reads the titles of your tab groups when you switch or add an account. Chrome
+          will ask you to allow that. The titles are not saved.
         </p>
       </section>
       <ul id="accounts" aria-label="Saved accounts"></ul>
@@ -78,6 +78,7 @@
       </div>
       <form id="save" hidden>
         <div id="known" hidden>
+          <p id="unconfirmed"></p>
           <p id="known-label">Which account is this?</p>
           <div id="known-names" role="group" aria-labelledby="known-label"></div>
         </div>

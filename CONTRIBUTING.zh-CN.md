@@ -10,7 +10,7 @@
 - [报告问题](https://github.com/sherman-yang/account-switcher-for-muse/issues/new?template=problem.yml)。
 - 其他任何事都可以在[讨论区](https://github.com/sherman-yang/account-switcher-for-muse/discussions)提问或聊。
 
-用任何语言写都可以。不要附上 cookie、邮箱地址或其他登录数据，截图里也不要有。如果发现安全问题，请不要公开描述，写信到[商店页面](https://chromewebstore.google.com/detail/account-switcher-for-muse/dkbbjpmjhicnpilpefmabmigaamjpken)上的联系地址。
+用任何语言写都可以。不要附上 cookie、邮箱地址或其他登录数据，截图里也不要有。如果发现安全问题，请不要公开描述，[私下报告](SECURITY.md)即可。
 
 ## 你的第一次改动
 

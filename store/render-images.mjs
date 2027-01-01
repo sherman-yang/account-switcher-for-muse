@@ -111,7 +111,7 @@ const images = {
   'store/images/5-private.png': [1280, 800, 1, screenshot('Encrypted, and only on your computer', 'No server, no tracking, no ads.', frame('list', 1.24), dark)],
   'store/images/promo-small.png': [440, 280, 1, base(440, 280, banner, artwork(120))],
   'store/images/promo-marquee.png': [1400, 560, 1, base(1400, 560, `${banner} body { gap: 110px; color: #fff } h1 { font-size: 78px; line-height: 1.1; letter-spacing: -2px }`, `${artwork(210)}<h1>Account<br>Switcher</h1>`)],
-  'assets/screenshot.png': [470, 332, 2, null],
+  'assets/screenshot.png': [470, 382, 2, null],
 };
 
 try {
